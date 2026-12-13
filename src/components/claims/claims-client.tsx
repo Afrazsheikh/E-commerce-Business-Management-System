@@ -4,14 +4,16 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { ShieldAlert, Download } from 'lucide-react';
+import { ShieldAlert, Download, Trash2 } from 'lucide-react';
 import { CLAIM_STATUS_LABELS, RETURN_TYPE_LABELS } from '@/lib/accounting/constants';
 import { formatDateIN, formatINR } from '@/lib/accounting/format';
 import { upsertReturnClaimAction } from '@/lib/actions/returns';
+import { deleteClaimAction } from '@/lib/actions/delete';
 import { exportToCsv, exportToExcel } from '@/lib/export/exporters';
 import type { Marketplace, ReturnClaim, ReturnRecord } from '@/types/database';
 import { KpiCard } from '@/components/shared/kpi-card';
 import { EmptyState } from '@/components/shared/empty-state';
+import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -26,6 +28,21 @@ interface ClaimsClientProps {
 export function ClaimsClient({ claims, returns, marketplaces }: ClaimsClientProps) {
   const router = useRouter();
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ReturnClaim | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const res = await deleteClaimAction(deleteTarget.id);
+    setDeleting(false);
+    setDeleteTarget(null);
+    if (res.error) toast.error(res.error);
+    else {
+      toast.success('Claim deleted');
+      router.refresh();
+    }
+  }
 
   const retMap = useMemo(() => new Map(returns.map((r) => [r.id, r])), [returns]);
   const mpMap = useMemo(() => new Map(marketplaces.map((m) => [m.id, m.name])), [marketplaces]);
@@ -181,6 +198,14 @@ export function ClaimsClient({ claims, returns, marketplaces }: ClaimsClientProp
                     {ret?.return_number || 'Details'}
                   </Link>
                 </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setDeleteTarget(c)}
+                  aria-label="Delete claim"
+                >
+                  <Trash2 className="h-4 w-4 text-red-500" />
+                </Button>
               </div>
             </Card>
           );
@@ -257,6 +282,14 @@ export function ClaimsClient({ claims, returns, marketplaces }: ClaimsClientProp
                     <Button asChild variant="outline" size="sm">
                       <Link href={`/returns/${c.return_id}`}>Details</Link>
                     </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setDeleteTarget(c)}
+                      aria-label="Delete claim"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                    </Button>
                   </TableCell>
                 </TableRow>
               );
@@ -264,6 +297,16 @@ export function ClaimsClient({ claims, returns, marketplaces }: ClaimsClientProp
           </TableBody>
         </Table>
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title="Delete Marketplace Claim?"
+        description={`Delete claim ${deleteTarget?.claim_reference}? Any recorded recovery accounting entry will also be removed.`}
+        confirmLabel="Delete"
+        loading={deleting}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

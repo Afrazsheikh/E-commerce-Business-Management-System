@@ -3,14 +3,16 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Landmark, Plus, Download, Loader2 } from 'lucide-react';
+import { Landmark, Plus, Download, Loader2, Trash2 } from 'lucide-react';
 import { formatDateIN, formatINR } from '@/lib/accounting/format';
 import { round2 } from '@/lib/accounting/gst';
 import { createSettlementAction } from '@/lib/actions/finance';
+import { deleteSettlementAction } from '@/lib/actions/delete';
 import { exportToCsv, exportToExcel } from '@/lib/export/exporters';
 import type { Marketplace, Order, OrderItem, Settlement } from '@/types/database';
 import { KpiCard } from '@/components/shared/kpi-card';
 import { EmptyState } from '@/components/shared/empty-state';
+import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -37,6 +39,21 @@ export function SettlementsClient({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Settlement | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const res = await deleteSettlementAction(deleteTarget.id);
+    setDeleting(false);
+    setDeleteTarget(null);
+    if (res.error) toast.error(res.error);
+    else {
+      toast.success('Settlement deleted and linked orders reopened');
+      router.refresh();
+    }
+  }
 
   const [mpId, setMpId] = useState(marketplaces[0]?.id || '');
   const [refCode, setRefCode] = useState('');
@@ -230,6 +247,16 @@ export function SettlementsClient({
                         </span>
                       </div>
                     </div>
+                    <div className="flex justify-end border-t border-slate-100 pt-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDeleteTarget(s)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                        Delete
+                      </Button>
+                    </div>
                   </Card>
                 ))}
               </div>
@@ -246,6 +273,7 @@ export function SettlementsClient({
                     <TableHead className="text-right">Expected</TableHead>
                     <TableHead className="text-right">Bank Received</TableHead>
                     <TableHead className="text-right">Difference</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -281,6 +309,16 @@ export function SettlementsClient({
                         >
                           {formatINR(s.difference)}
                         </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setDeleteTarget(s)}
+                          aria-label="Delete settlement"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -486,6 +524,16 @@ export function SettlementsClient({
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title="Delete Settlement?"
+        description={`Delete settlement ${deleteTarget?.settlement_number}? Any linked orders will return to Unsettled status so they can be reconciled again.`}
+        confirmLabel="Delete"
+        loading={deleting}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

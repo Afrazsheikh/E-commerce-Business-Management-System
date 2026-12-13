@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { Search, ShoppingCart, Download, Eye, Trash2 } from 'lucide-react';
 import { ORDER_STATUS_LABELS } from '@/lib/accounting/constants';
 import { formatDateIN, formatINR } from '@/lib/accounting/format';
-import { deleteDraftOrderAction } from '@/lib/actions/orders';
+import { deleteOrderAction } from '@/lib/actions/delete';
 import { exportToCsv, exportToExcel } from '@/lib/export/exporters';
 import type { Marketplace, Order, OrderItem } from '@/types/database';
 import { Input } from '@/components/ui/input';
@@ -71,16 +71,16 @@ export function OrdersClient({ orders, orderItems, marketplaces }: OrdersClientP
     });
   }, [orders, mpFilter, statusFilter, search, itemsByOrder]);
 
-  async function handleDeleteDraft() {
+  async function handleDeleteOrder() {
     if (!deleteTarget) return;
     setDeleting(true);
-    const res = await deleteDraftOrderAction(deleteTarget.id);
+    const res = await deleteOrderAction(deleteTarget.id);
     setDeleting(false);
     setDeleteTarget(null);
 
     if (res.error) toast.error(res.error);
     else {
-      toast.success(`Deleted draft order ${deleteTarget.internal_order_number}`);
+      toast.success(`Deleted order ${deleteTarget.marketplace_order_id}`);
       router.refresh();
     }
   }
@@ -256,11 +256,14 @@ export function OrdersClient({ orders, orderItems, marketplaces }: OrdersClientP
                 <Button asChild variant="outline" size="sm" className="flex-1">
                   <Link href={`/orders/${ord.id}`}>View / Update Status</Link>
                 </Button>
-                {['new', 'confirmed'].includes(ord.order_status) && (
-                  <Button variant="outline" size="sm" onClick={() => setDeleteTarget(ord)}>
-                    <Trash2 className="h-4 w-4 text-red-500" />
-                  </Button>
-                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setDeleteTarget(ord)}
+                  title="Delete Order"
+                >
+                  <Trash2 className="h-4 w-4 text-rose-500" />
+                </Button>
               </div>
             </Card>
           );
@@ -346,16 +349,14 @@ export function OrdersClient({ orders, orderItems, marketplaces }: OrdersClientP
                         <Eye className="h-4 w-4" />
                       </Link>
                     </Button>
-                    {['new', 'confirmed'].includes(ord.order_status) && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setDeleteTarget(ord)}
-                        title="Delete Draft Order"
-                      >
-                        <Trash2 className="h-4 w-4 text-slate-400 hover:text-red-600" />
-                      </Button>
-                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setDeleteTarget(ord)}
+                      title="Delete Order"
+                    >
+                      <Trash2 className="h-4 w-4 text-slate-400 hover:text-rose-600" />
+                    </Button>
                   </TableCell>
                 </TableRow>
               );
@@ -367,11 +368,11 @@ export function OrdersClient({ orders, orderItems, marketplaces }: OrdersClientP
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="Delete Draft Order?"
-        description={`Delete draft order ${deleteTarget?.marketplace_order_id}? Only New/Confirmed draft orders can be deleted.`}
-        confirmLabel="Delete Draft"
+        title="Delete Order?"
+        description={`Delete order ${deleteTarget?.marketplace_order_id}? This will also reverse any stock movements and linked returns for this order.`}
+        confirmLabel="Delete Order"
         loading={deleting}
-        onConfirm={handleDeleteDraft}
+        onConfirm={handleDeleteOrder}
       />
     </div>
   );

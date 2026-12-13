@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState } from '@/components/shared/empty-state';
+import { DeleteReturnButton } from '@/components/returns/delete-return-button';
 import type { Order, ReturnItem, ReturnRecord } from '@/types/database';
 
 export default async function ReturnsPage() {
@@ -96,11 +97,18 @@ export default async function ReturnsPage() {
                     <span>Refund: <strong>{formatINR(totalRefund)}</strong></span>
                     <span>Fees: <strong className="text-red-600">{formatINR(totalFees)}</strong></span>
                   </div>
-                  <Button asChild variant="outline" size="sm" className="w-full">
-                    <Link href={`/returns/${r.id}`}>
-                      {r.inspection_status === 'inspected' ? 'View Return' : 'Inspect Item'}
-                    </Link>
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button asChild variant="outline" size="sm" className="flex-1">
+                      <Link href={`/returns/${r.id}`}>
+                        {r.inspection_status === 'inspected' ? 'View Return' : 'Inspect Item'}
+                      </Link>
+                    </Button>
+                    <DeleteReturnButton
+                      returnId={r.id}
+                      returnNumber={r.return_number}
+                      variant="outline"
+                    />
+                  </div>
                 </Card>
               );
             })}
@@ -172,12 +180,13 @@ export default async function ReturnsPage() {
                         {r.inspection_status}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right space-x-1">
                       <Button asChild variant="outline" size="sm">
                         <Link href={`/returns/${r.id}`}>
                           {r.inspection_status === 'inspected' ? 'View' : 'Inspect'}
                         </Link>
                       </Button>
+                      <DeleteReturnButton returnId={r.id} returnNumber={r.return_number} />
                     </TableCell>
                   </TableRow>
                 );

@@ -11,8 +11,10 @@ import {
   Archive,
   Eye,
   AlertTriangle,
+  Trash2,
 } from 'lucide-react';
 import { archiveProductAction } from '@/lib/actions/products';
+import { deleteProductAction } from '@/lib/actions/delete';
 import { formatINR } from '@/lib/accounting/format';
 import { exportToCsv, exportToExcel } from '@/lib/export/exporters';
 import type { InventorySummary, Product } from '@/types/database';
@@ -37,6 +39,8 @@ export function ProductsClient({ products, stockSummary }: ProductsClientProps) 
   const [statusFilter, setStatusFilter] = useState('active');
   const [archiveTarget, setArchiveTarget] = useState<Product | null>(null);
   const [archiving, setArchiving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const stockMap = useMemo(
     () => new Map(stockSummary.map((s) => [s.product_id, s])),
@@ -75,6 +79,20 @@ export function ProductsClient({ products, stockSummary }: ProductsClientProps) 
     if (res.error) toast.error(res.error);
     else {
       toast.success(`Archived ${archiveTarget.sku}`);
+      router.refresh();
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const res = await deleteProductAction(deleteTarget.id);
+    setDeleting(false);
+    setDeleteTarget(null);
+
+    if (res.error) toast.error(res.error);
+    else {
+      toast.success(`Deleted ${deleteTarget.sku}`);
       router.refresh();
     }
   }
@@ -238,6 +256,14 @@ export function ProductsClient({ products, stockSummary }: ProductsClientProps) 
                     Archive
                   </Button>
                 )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setDeleteTarget(product)}
+                  title="Delete SKU"
+                >
+                  <Trash2 className="h-4 w-4 text-rose-500" />
+                </Button>
               </div>
             </Card>
           );
@@ -343,9 +369,17 @@ export function ProductsClient({ products, stockSummary }: ProductsClientProps) 
                           onClick={() => setArchiveTarget(product)}
                           title="Archive SKU"
                         >
-                          <Archive className="h-4 w-4 text-slate-500 hover:text-red-600" />
+                          <Archive className="h-4 w-4 text-slate-500 hover:text-amber-600" />
                         </Button>
                       )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setDeleteTarget(product)}
+                        title="Delete SKU"
+                      >
+                        <Trash2 className="h-4 w-4 text-slate-400 hover:text-rose-600" />
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -370,6 +404,16 @@ export function ProductsClient({ products, stockSummary }: ProductsClientProps) 
         confirmLabel="Archive SKU"
         loading={archiving}
         onConfirm={handleArchive}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="Delete Product SKU?"
+        description={`Permanently delete ${deleteTarget?.sku}? (SKUs referenced by existing orders or purchases must be archived instead or have their orders deleted first.)`}
+        confirmLabel="Delete SKU"
+        loading={deleting}
+        onConfirm={handleDelete}
       />
     </div>
   );

@@ -7,7 +7,8 @@ import { Plus, Search, ReceiptIndianRupee, Download, Trash2, Edit2, Loader2 } fr
 import { EXPENSE_CATEGORY_LABELS, GST_RATES } from '@/lib/accounting/constants';
 import { formatDateIN, formatINR } from '@/lib/accounting/format';
 import { computeGstFromTaxable } from '@/lib/accounting/gst';
-import { deleteDraftExpenseAction, saveExpenseAction } from '@/lib/actions/finance';
+import { saveExpenseAction } from '@/lib/actions/finance';
+import { deleteExpenseAction } from '@/lib/actions/delete';
 import { exportToCsv, exportToExcel } from '@/lib/export/exporters';
 import type { Expense, ExpenseCategory, Marketplace } from '@/types/database';
 import { KpiCard } from '@/components/shared/kpi-card';
@@ -150,15 +151,15 @@ export function ExpensesClient({ expenses, marketplaces }: ExpensesClientProps) 
     }
   }
 
-  async function handleDeleteDraft() {
+  async function handleDelete() {
     if (!deleteTarget) return;
     setDeleting(true);
-    const res = await deleteDraftExpenseAction(deleteTarget.id);
+    const res = await deleteExpenseAction(deleteTarget.id);
     setDeleting(false);
     setDeleteTarget(null);
     if (res.error) toast.error(res.error);
     else {
-      toast.success('Draft expense deleted');
+      toast.success('Expense deleted');
       router.refresh();
     }
   }
@@ -309,15 +310,14 @@ export function ExpensesClient({ expenses, marketplaces }: ExpensesClientProps) 
                   >
                     Edit
                   </Button>
-                  {e.payment_status === 'draft' && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setDeleteTarget(e)}
-                    >
-                      <Trash2 className="h-4 w-4 text-red-500" />
-                    </Button>
-                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDeleteTarget(e)}
+                    aria-label="Delete expense"
+                  >
+                    <Trash2 className="h-4 w-4 text-red-500" />
+                  </Button>
                 </div>
               </Card>
             ))}
@@ -386,11 +386,14 @@ export function ExpensesClient({ expenses, marketplaces }: ExpensesClientProps) 
                     <Button variant="ghost" size="sm" onClick={() => openEditDialog(e)}>
                       <Edit2 className="h-3.5 w-3.5" />
                     </Button>
-                    {e.payment_status === 'draft' && (
-                      <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(e)}>
-                        <Trash2 className="h-3.5 w-3.5 text-red-500" />
-                      </Button>
-                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setDeleteTarget(e)}
+                      aria-label="Delete expense"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -563,11 +566,11 @@ export function ExpensesClient({ expenses, marketplaces }: ExpensesClientProps) 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(o) => !o && setDeleteTarget(null)}
-        title="Delete Draft Expense?"
-        description={`Delete draft expense ${deleteTarget?.expense_number}?`}
+        title="Delete Expense?"
+        description={`Delete expense ${deleteTarget?.expense_number} (${deleteTarget?.description})? Any associated accounting entries will also be removed.`}
         confirmLabel="Delete"
         loading={deleting}
-        onConfirm={handleDeleteDraft}
+        onConfirm={handleDelete}
       />
     </div>
   );

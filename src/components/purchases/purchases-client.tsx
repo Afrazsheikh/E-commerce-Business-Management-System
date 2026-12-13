@@ -3,12 +3,14 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Plus, CheckCircle2, ShoppingBag, Loader2, Download } from 'lucide-react';
+import { Plus, CheckCircle2, ShoppingBag, Loader2, Download, Trash2 } from 'lucide-react';
 import {
   createPurchaseAction,
   receivePurchaseAction,
   updatePurchasePaymentAction,
 } from '@/lib/actions/purchases';
+import { deletePurchaseAction } from '@/lib/actions/delete';
+import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { formatDateIN, formatINR } from '@/lib/accounting/format';
 import { computeGstFromTaxable } from '@/lib/accounting/gst';
 import { exportToCsv, exportToExcel } from '@/lib/export/exporters';
@@ -40,6 +42,8 @@ export function PurchasesClient({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<StockPurchase | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [supplierName, setSupplierName] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
@@ -119,6 +123,19 @@ export function PurchasesClient({
     if (res.error) toast.error(res.error);
     else {
       toast.success('Payment marked Paid');
+      router.refresh();
+    }
+  }
+
+  async function handleDeletePurchase() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const res = await deletePurchaseAction(deleteTarget.id);
+    setDeleting(false);
+    setDeleteTarget(null);
+    if (res.error) toast.error(res.error);
+    else {
+      toast.success(`Deleted purchase ${deleteTarget.purchase_number}`);
       router.refresh();
     }
   }
@@ -206,30 +223,36 @@ export function PurchasesClient({
                       {p.payment_status}
                     </Badge>
                   </div>
-                  {(p.receipt_status === 'ordered' || p.payment_status !== 'paid') && (
-                    <div className="flex gap-2 pt-1">
-                      {p.receipt_status === 'ordered' && (
-                        <Button
-                          variant="success"
-                          size="sm"
-                          className="flex-1"
-                          onClick={() => handleReceive(p.id)}
-                        >
-                          Receive Stock
-                        </Button>
-                      )}
-                      {p.payment_status !== 'paid' && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="flex-1"
-                          onClick={() => handleTogglePaid(p.id)}
-                        >
-                          Mark Paid
-                        </Button>
-                      )}
-                    </div>
-                  )}
+                  <div className="flex gap-2 pt-1">
+                    {p.receipt_status === 'ordered' && (
+                      <Button
+                        variant="success"
+                        size="sm"
+                        className="flex-1"
+                        onClick={() => handleReceive(p.id)}
+                      >
+                        Receive Stock
+                      </Button>
+                    )}
+                    {p.payment_status !== 'paid' && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1"
+                        onClick={() => handleTogglePaid(p.id)}
+                      >
+                        Mark Paid
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setDeleteTarget(p)}
+                      title="Delete Purchase"
+                    >
+                      <Trash2 className="h-4 w-4 text-rose-500" />
+                    </Button>
+                  </div>
                 </Card>
               );
             })}
@@ -315,6 +338,14 @@ export function PurchasesClient({
                           Mark Paid
                         </Button>
                       )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setDeleteTarget(p)}
+                        title="Delete Purchase"
+                      >
+                        <Trash2 className="h-4 w-4 text-slate-400 hover:text-rose-600" />
+                      </Button>
                     </TableCell>
                   </TableRow>
                 );
@@ -490,6 +521,16 @@ export function PurchasesClient({
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title="Delete Stock Purchase?"
+        description={`Delete purchase ${deleteTarget?.purchase_number}? Any stock added from this purchase will also be removed from the inventory ledger.`}
+        confirmLabel="Delete Purchase"
+        loading={deleting}
+        onConfirm={handleDeletePurchase}
+      />
     </div>
   );
 }
