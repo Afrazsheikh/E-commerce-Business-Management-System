@@ -11,6 +11,14 @@ import {
   setSessionCookie,
 } from '@/lib/auth/session';
 
+function formatAuthDbError(err: unknown, fallback: string): string {
+  const msg = err instanceof Error ? err.message : fallback;
+  if (msg.includes('SSL alert number 80') || msg.includes('TLSV1_ALERT_INTERNAL_ERROR')) {
+    return 'MongoDB Atlas rejected the TLS connection (Alert 80). Please open MongoDB Atlas -> Network Access -> Add IP Address (allow 0.0.0.0/0 for Vercel), and verify Cluster0 is not paused.';
+  }
+  return msg;
+}
+
 const DEFAULT_OWNER_EMAIL = 'seller@vyaparledger.in';
 const DEFAULT_OWNER_PASSWORD = 'Seller@123';
 const DEFAULT_OWNER_NAME = 'Seller Owner';
@@ -79,7 +87,7 @@ export async function signInAction(input: z.infer<typeof loginSchema>) {
 
     return { success: true };
   } catch (err: unknown) {
-    return { error: err instanceof Error ? err.message : 'Sign in failed' };
+    return { error: formatAuthDbError(err, 'Sign in failed') };
   }
 }
 
@@ -122,7 +130,7 @@ export async function signUpAction(input: z.infer<typeof signupSchema>) {
 
     return { success: true };
   } catch (err: unknown) {
-    return { error: err instanceof Error ? err.message : 'Account creation failed' };
+    return { error: formatAuthDbError(err, 'Account creation failed') };
   }
 }
 
