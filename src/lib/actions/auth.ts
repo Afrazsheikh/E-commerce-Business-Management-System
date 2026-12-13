@@ -2,9 +2,41 @@
 
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
+import type { Db } from 'mongodb';
 import { getDb, isMongoConfigured } from '@/lib/mongodb/client';
 import { bootstrapUserDefaults } from '@/lib/mongodb/bootstrap';
-import { clearSessionCookie, setSessionCookie } from '@/lib/auth/session';
+import {
+  clearSessionCookie,
+  requireAuthenticatedUser,
+  setSessionCookie,
+} from '@/lib/auth/session';
+
+const DEFAULT_OWNER_EMAIL = 'seller@vyaparledger.in';
+const DEFAULT_OWNER_PASSWORD = 'Seller@123';
+const DEFAULT_OWNER_NAME = 'Seller Owner';
+
+async function ensureStarterSellerAccount(db: Db) {
+  const count = await db.collection('users').countDocuments();
+  if (count > 0) return;
+
+  const userId = crypto.randomUUID();
+  const passwordHash = await bcrypt.hash(DEFAULT_OWNER_PASSWORD, 12);
+  const now = new Date().toISOString();
+
+  try {
+    await db.collection('users').insertOne({
+      id: userId,
+      email: DEFAULT_OWNER_EMAIL,
+      password_hash: passwordHash,
+      full_name: DEFAULT_OWNER_NAME,
+      created_at: now,
+      updated_at: now,
+    });
+    await bootstrapUserDefaults(db, userId, DEFAULT_OWNER_EMAIL, DEFAULT_OWNER_NAME);
+  } catch {
+    // Ignore race condition if created concurrently
+  }
+}
 
 const loginSchema = z.object({
   email: z.string().email('Valid email is required').transform((e) => e.trim().toLowerCase()),
@@ -27,6 +59,7 @@ export async function signInAction(input: z.infer<typeof loginSchema>) {
 
   try {
     const db = await getDb();
+    await ensureStarterSellerAccount(db);
     const user = await db.collection('users').findOne({ email: parsed.data.email });
     if (!user || typeof user.password_hash !== 'string') {
       return { error: 'Invalid email or password' };
@@ -127,5 +160,37 @@ export async function requestPasswordResetAction(email: string) {
 
 export async function signOutAction() {
   await clearSessionCookie();
+  return { success: true };
+}
+
+export async function changePasswordAction(input: {
+  currentPassword: string;
+  newPassword: string;
+}) {
+  const { db, user } = await requireAuthenticatedUser();
+  if (!user) return { error: 'Unauthorized' };
+
+  if (!input.newPassword || input.newPassword.length < 6) {
+    return { error: 'New password must be at least 6 characters' };
+  }
+
+  const dbUser = await db.collection('users').findOne({ id: user.id });
+  if (!dbUser || typeof dbUser.password_hash !== 'string') {
+    return { error: 'User record not found' };
+  }
+
+  const valid = await bcrypt.compare(input.currentPassword, dbUser.password_hash);
+  if (!valid) {
+    return { error: 'Current password is incorrect' };
+  }
+
+  const nextHash = await bcrypt.hash(input.newPassword, 12);
+  await db
+    .collection('users')
+    .updateOne(
+      { id: user.id },
+      { $set: { password_hash: nextHash, updated_at: new Date().toISOString() } }
+    );
+
   return { success: true };
 }

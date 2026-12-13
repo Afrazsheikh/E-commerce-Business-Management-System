@@ -19,8 +19,8 @@ type AuthMode = 'login' | 'signup' | 'reset';
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<AuthMode>('login');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState('seller@vyaparledger.in');
+  const [password, setPassword] = useState('Seller@123');
   const [fullName, setFullName] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -169,6 +169,15 @@ export default function LoginPage() {
                   {mode === 'reset' && 'Request Reset'}
                 </Button>
               </form>
+
+              {mode === 'login' && (
+                <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-2 text-xs text-blue-900">
+                  <p className="font-semibold">Default Starter Login:</p>
+                  <p className="mt-0.5 font-mono">
+                    Email: seller@vyaparledger.in · Password: Seller@123
+                  </p>
+                </div>
+              )}
 
               <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                 {mode === 'login' ? (

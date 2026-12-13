@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Loader2, Save } from 'lucide-react';
 import { INDIAN_STATES } from '@/lib/accounting/constants';
 import { updateBusinessProfileAction } from '@/lib/actions/settings';
+import { changePasswordAction } from '@/lib/actions/auth';
 import type { BusinessProfile } from '@/types/database';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,6 +25,22 @@ const MONTHS = [
 export function BusinessSettingsForm({ initial }: { initial: BusinessProfile }) {
   const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [changingPw, setChangingPw] = useState(false);
+
+  async function handleChangePassword() {
+    setChangingPw(true);
+    const res = await changePasswordAction({ currentPassword, newPassword });
+    setChangingPw(false);
+    if (res.error) {
+      toast.error(res.error);
+    } else {
+      toast.success('Login password updated');
+      setCurrentPassword('');
+      setNewPassword('');
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -213,6 +230,46 @@ export function BusinessSettingsForm({ initial }: { initial: BusinessProfile }) 
           Save Business Settings
         </Button>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Account Security (Change Password)</CardTitle>
+          <CardDescription>
+            Update your login password anytime after signing in with the default credentials.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+          <div className="space-y-1.5">
+            <Label htmlFor="current_pw">Current Password</Label>
+            <Input
+              id="current_pw"
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="new_pw">New Password (min 6 chars)</Label>
+            <Input
+              id="new_pw"
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+          </div>
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={changingPw || !currentPassword || newPassword.length < 6}
+              onClick={handleChangePassword}
+            >
+              {changingPw && <Loader2 className="h-4 w-4 animate-spin" />}
+              Update Password
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
     </form>
   );
 }
