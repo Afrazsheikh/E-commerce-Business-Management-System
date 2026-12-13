@@ -192,8 +192,50 @@ export function SettlementsClient({
               onAction={() => setOpen(true)}
             />
           ) : (
-            <Card>
-              <Table>
+            <>
+              {/* Mobile Card List */}
+              <div className="space-y-3 md:hidden">
+                {settlements.map((s) => (
+                  <Card key={s.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-mono text-sm font-semibold text-slate-900 truncate">
+                          {s.settlement_reference}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {mpMap.get(s.marketplace_id) || '—'} · {formatDateIN(s.settlement_date)}
+                        </p>
+                      </div>
+                      <Badge
+                        variant={
+                          s.difference === 0
+                            ? 'profit'
+                            : s.difference < 0
+                              ? 'loss'
+                              : 'sales'
+                        }
+                      >
+                        Diff: {formatINR(s.difference)}
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs border-t border-slate-100 pt-2">
+                      <div>
+                        <span className="text-slate-400 block">Expected</span>
+                        <span className="font-medium">{formatINR(s.net_payout)}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Bank Received</span>
+                        <span className="font-semibold text-emerald-600">
+                          {formatINR(s.actual_bank_received)}
+                        </span>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+
+              <Card className="hidden md:block">
+                <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Settlement # / Ref</TableHead>
@@ -245,6 +287,7 @@ export function SettlementsClient({
                 </TableBody>
               </Table>
             </Card>
+            </>
           )}
         </TabsContent>
 

@@ -204,7 +204,71 @@ export function OrdersClient({ orders, orderItems, marketplaces }: OrdersClientP
         </CardContent>
       </Card>
 
-      <Card>
+      {/* Mobile Card List */}
+      <div className="space-y-3 md:hidden">
+        {filtered.map((ord) => {
+          const items = itemsByOrder.get(ord.id) || [];
+          const gross = items.reduce(
+            (s, i) => s + Number(i.selling_price) * Number(i.quantity) - Number(i.discount),
+            0
+          );
+          const fees = items.reduce(
+            (s, i) =>
+              s +
+              Number(i.commission) +
+              Number(i.forward_shipping_fee) +
+              Number(i.closing_fee) +
+              Number(i.collection_fee) +
+              Number(i.other_marketplace_fees) +
+              Number(i.gst_on_marketplace_fees),
+            0
+          );
+          return (
+            <Card key={ord.id} className="p-4 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <Link
+                    href={`/orders/${ord.id}`}
+                    className="font-mono text-sm font-semibold text-blue-600 hover:underline block truncate"
+                  >
+                    {ord.marketplace_order_id}
+                  </Link>
+                  <p className="text-xs text-slate-500">
+                    {ord.marketplace_name} · {formatDateIN(ord.order_date)}
+                  </p>
+                </div>
+                <Badge variant={getStatusVariant(ord.order_status)}>
+                  {ORDER_STATUS_LABELS[ord.order_status] || ord.order_status}
+                </Badge>
+              </div>
+              <div className="text-xs font-mono text-slate-600">
+                {items.map((i) => `${i.sku} × ${i.quantity}`).join(', ')}
+              </div>
+              <div className="flex items-center justify-between text-xs border-t border-slate-100 pt-2">
+                <span>
+                  Sale: <strong className="text-blue-600">{formatINR(gross)}</strong>
+                </span>
+                <span>
+                  Fees: <strong className="text-red-600">{formatINR(fees)}</strong>
+                </span>
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <Button asChild variant="outline" size="sm" className="flex-1">
+                  <Link href={`/orders/${ord.id}`}>View / Update Status</Link>
+                </Button>
+                {['new', 'confirmed'].includes(ord.order_status) && (
+                  <Button variant="outline" size="sm" onClick={() => setDeleteTarget(ord)}>
+                    <Trash2 className="h-4 w-4 text-red-500" />
+                  </Button>
+                )}
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block">
         <Table>
           <TableHeader>
             <TableRow>

@@ -97,9 +97,9 @@ export function ProfitLossClient({ dataset }: { dataset: FullBusinessDataset }) 
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 no-print">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 no-print w-full lg:w-auto">
           <Select value={periodMode} onValueChange={(v) => setPeriodMode(v as 'monthly' | 'yearly')}>
-            <SelectTrigger className="w-32 bg-white">
+            <SelectTrigger className="w-full sm:w-32 bg-white">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -111,7 +111,7 @@ export function ProfitLossClient({ dataset }: { dataset: FullBusinessDataset }) 
           {periodMode === 'monthly' ? (
             <Input
               type="month"
-              className="w-40 bg-white"
+              className="w-full sm:w-40 bg-white"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
             />
@@ -120,14 +120,14 @@ export function ProfitLossClient({ dataset }: { dataset: FullBusinessDataset }) 
               type="number"
               min="2020"
               max="2035"
-              className="w-28 bg-white"
+              className="w-full sm:w-28 bg-white"
               value={selectedYear}
               onChange={(e) => setSelectedYear(e.target.value)}
             />
           )}
 
           <Select value={mpFilter} onValueChange={setMpFilter}>
-            <SelectTrigger className="w-44 bg-white">
+            <SelectTrigger className="col-span-2 w-full sm:w-44 bg-white">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

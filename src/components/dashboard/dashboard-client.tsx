@@ -204,9 +204,9 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
           <Select value={preset} onValueChange={(v) => setPreset(v as DatePreset)}>
-            <SelectTrigger className="w-40 bg-white">
+            <SelectTrigger className="w-full sm:w-40 bg-white">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -222,16 +222,16 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
           </Select>
 
           {preset === 'custom' && (
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2">
               <Input
                 type="date"
-                className="w-36 bg-white"
+                className="w-full sm:w-36 bg-white"
                 value={customStart}
                 onChange={(e) => setCustomStart(e.target.value)}
               />
               <Input
                 type="date"
-                className="w-36 bg-white"
+                className="w-full sm:w-36 bg-white"
                 value={customEnd}
                 onChange={(e) => setCustomEnd(e.target.value)}
               />
@@ -239,7 +239,7 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
           )}
 
           <Select value={mpFilter} onValueChange={setMpFilter}>
-            <SelectTrigger className="w-44 bg-white">
+            <SelectTrigger className="w-full sm:w-44 bg-white">
               <SelectValue placeholder="All Marketplaces" />
             </SelectTrigger>
             <SelectContent>
@@ -338,7 +338,7 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
           <CardHeader>
             <CardTitle>1. Monthly Sales vs Net Profit</CardTitle>
           </CardHeader>
-          <CardContent className="h-72">
+          <CardContent className="h-60 sm:h-72 min-w-0">
             {monthlySeries.length === 0 ? (
               <NoChartData />
             ) : (
@@ -362,7 +362,7 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
           <CardHeader>
             <CardTitle>2. Marketplace-wise Net Sales</CardTitle>
           </CardHeader>
-          <CardContent className="h-72">
+          <CardContent className="h-60 sm:h-72 min-w-0">
             {pnl.marketplaceBreakdown.length === 0 ? (
               <NoChartData />
             ) : (
@@ -393,7 +393,7 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
           <CardHeader>
             <CardTitle>3. Marketplace-wise Net Profit</CardTitle>
           </CardHeader>
-          <CardContent className="h-72">
+          <CardContent className="h-60 sm:h-72 min-w-0">
             {pnl.marketplaceBreakdown.length === 0 ? (
               <NoChartData />
             ) : (
@@ -415,7 +415,7 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
           <CardHeader>
             <CardTitle>4. SKU / Product-wise Profit</CardTitle>
           </CardHeader>
-          <CardContent className="h-72">
+          <CardContent className="h-60 sm:h-72 min-w-0">
             {pnl.productBreakdown.length === 0 ? (
               <NoChartData />
             ) : (
@@ -442,7 +442,7 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
           <CardHeader>
             <CardTitle>5. Returns vs Delivered Orders</CardTitle>
           </CardHeader>
-          <CardContent className="h-72">
+          <CardContent className="h-60 sm:h-72 min-w-0">
             {monthlySeries.length === 0 ? (
               <NoChartData />
             ) : (
@@ -466,7 +466,7 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
           <CardHeader>
             <CardTitle>6. Monthly RTO Trends</CardTitle>
           </CardHeader>
-          <CardContent className="h-72">
+          <CardContent className="h-60 sm:h-72 min-w-0">
             {monthlySeries.length === 0 ? (
               <NoChartData />
             ) : (
@@ -494,7 +494,7 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
           <CardHeader>
             <CardTitle>7. Monthly Fees & Operating Expenses</CardTitle>
           </CardHeader>
-          <CardContent className="h-72">
+          <CardContent className="h-60 sm:h-72 min-w-0">
             {monthlySeries.length === 0 ? (
               <NoChartData />
             ) : (
@@ -522,7 +522,7 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
           <CardHeader>
             <CardTitle>8. Inventory Valuation by SKU</CardTitle>
           </CardHeader>
-          <CardContent className="h-72">
+          <CardContent className="h-60 sm:h-72 min-w-0">
             {inventoryValuationChart.length === 0 ? (
               <NoChartData />
             ) : (

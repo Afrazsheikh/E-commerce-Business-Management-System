@@ -186,9 +186,38 @@ export function AppShell({ profile, userEmail, children }: AppShellProps) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">
+        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-[1600px] w-full mx-auto min-w-0">
           {children}
         </main>
+
+        {/* Mobile Bottom Navigation Bar */}
+        <nav className="fixed bottom-0 inset-x-0 z-40 lg:hidden border-t border-slate-200 bg-white/95 backdrop-blur grid grid-cols-5 h-16 px-1 no-print">
+          {[
+            { href: '/dashboard', label: 'Home', icon: LayoutDashboard },
+            { href: '/orders', label: 'Orders', icon: ShoppingCart },
+            { href: '/inventory', label: 'Stock', icon: Boxes },
+            { href: '/returns', label: 'Returns', icon: RotateCcw },
+            { href: '/profit-loss', label: 'P&L', icon: TrendingUp },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active =
+              pathname === tab.href ||
+              (tab.href !== '/dashboard' && pathname.startsWith(tab.href + '/'));
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                className={cn(
+                  'flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors',
+                  active ? 'text-blue-600' : 'text-slate-500 hover:text-slate-900'
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                <span>{tab.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
       </div>
     </div>
   );

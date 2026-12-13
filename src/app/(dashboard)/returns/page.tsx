@@ -55,7 +55,58 @@ export default async function ReturnsPage() {
           actionHref="/returns/new"
         />
       ) : (
-        <Card>
+        <>
+          {/* Mobile Card List */}
+          <div className="space-y-3 md:hidden">
+            {retList.map((r) => {
+              const ord = orderMap.get(r.order_id);
+              const items = itemList.filter((i) => i.return_id === r.id);
+              const totalRefund = items.reduce((s, i) => s + Number(i.refund_amount || 0), 0);
+              const totalFees =
+                Number(r.return_shipping_fee || 0) +
+                Number(r.other_marketplace_charges || 0) +
+                Number(r.marketplace_fee_gst || 0);
+              return (
+                <Card key={r.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <Link
+                        href={`/returns/${r.id}`}
+                        className="font-mono text-sm font-semibold text-blue-600 hover:underline block truncate"
+                      >
+                        {r.return_number}
+                      </Link>
+                      <p className="text-xs text-slate-500">
+                        {ord?.marketplace_order_id || '—'} · {formatDateIN(r.return_date)}
+                      </p>
+                    </div>
+                    <Badge variant={r.inspection_status === 'inspected' ? 'profit' : 'pending'}>
+                      {r.inspection_status}
+                    </Badge>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={r.return_type === 'rto' ? 'pending' : 'loss'}>
+                      {RETURN_TYPE_LABELS[r.return_type] || r.return_type}
+                    </Badge>
+                    <span className="text-xs font-mono text-slate-600">
+                      {items.map((i) => `${i.sku}×${i.return_quantity}`).join(', ')}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs border-t border-slate-100 pt-2">
+                    <span>Refund: <strong>{formatINR(totalRefund)}</strong></span>
+                    <span>Fees: <strong className="text-red-600">{formatINR(totalFees)}</strong></span>
+                  </div>
+                  <Button asChild variant="outline" size="sm" className="w-full">
+                    <Link href={`/returns/${r.id}`}>
+                      {r.inspection_status === 'inspected' ? 'View Return' : 'Inspect Item'}
+                    </Link>
+                  </Button>
+                </Card>
+              );
+            })}
+          </div>
+
+          <Card className="hidden md:block">
           <Table>
             <TableHeader>
               <TableRow>
@@ -134,6 +185,7 @@ export default async function ReturnsPage() {
             </TableBody>
           </Table>
         </Card>
+        </>
       )}
     </div>
   );

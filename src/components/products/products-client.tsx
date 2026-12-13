@@ -171,7 +171,86 @@ export function ProductsClient({ products, stockSummary }: ProductsClientProps) 
         </CardContent>
       </Card>
 
-      <Card>
+      {/* Mobile Card List */}
+      <div className="space-y-3 md:hidden">
+        {filtered.map((product) => {
+          const st = stockMap.get(product.id);
+          const sellable = st?.sellable_qty ?? 0;
+          const damaged = st?.damaged_qty ?? 0;
+          const isLow = sellable <= product.minimum_stock_alert;
+          return (
+            <Card key={product.id} className="p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <Link
+                    href={`/products/${product.id}`}
+                    className="font-semibold text-slate-900 hover:text-blue-600 block truncate"
+                  >
+                    {product.product_name}
+                  </Link>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                    <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">
+                      {product.sku}
+                    </span>
+                    <span className="text-xs text-slate-500">{product.category}</span>
+                  </div>
+                </div>
+                <Badge
+                  variant={
+                    product.status === 'active'
+                      ? 'profit'
+                      : product.status === 'inactive'
+                        ? 'pending'
+                        : 'secondary'
+                  }
+                >
+                  {product.status}
+                </Badge>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-xs border-t border-slate-100 pt-2.5">
+                <div>
+                  <span className="text-slate-400 block">Cost / Price</span>
+                  <span className="font-semibold text-slate-900">
+                    {formatINR(product.purchase_cost)} / {formatINR(product.selling_price)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">Sellable</span>
+                  <span className={`font-semibold ${isLow ? 'text-amber-600' : 'text-emerald-600'}`}>
+                    {sellable} units
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">Damaged</span>
+                  <span className="font-semibold text-red-600">{damaged}</span>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <Button asChild variant="outline" size="sm" className="flex-1">
+                  <Link href={`/products/${product.id}`}>View / Edit</Link>
+                </Button>
+                {product.status !== 'archived' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setArchiveTarget(product)}
+                  >
+                    Archive
+                  </Button>
+                )}
+              </div>
+            </Card>
+          );
+        })}
+        {filtered.length === 0 && (
+          <Card className="p-6 text-center text-sm text-slate-500">
+            No products match your search/filter criteria.
+          </Card>
+        )}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block">
         <Table>
           <TableHeader>
             <TableRow>

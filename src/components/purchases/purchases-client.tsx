@@ -179,7 +179,63 @@ export function PurchasesClient({
           onAction={products.length > 0 ? () => setOpen(true) : undefined}
         />
       ) : (
-        <Card>
+        <>
+          {/* Mobile Card List */}
+          <div className="space-y-3 md:hidden">
+            {purchases.map((p) => {
+              const items = purchaseItems.filter((pi) => pi.purchase_id === p.id);
+              return (
+                <Card key={p.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 truncate">{p.supplier_name}</p>
+                      <p className="font-mono text-xs text-slate-500">
+                        {p.purchase_number} · {formatDateIN(p.purchase_date)}
+                      </p>
+                    </div>
+                    <Badge variant={p.receipt_status === 'received' ? 'profit' : 'pending'}>
+                      {p.receipt_status}
+                    </Badge>
+                  </div>
+                  <div className="text-xs text-slate-600 font-mono">
+                    {items.map((it) => `${it.sku} × ${it.quantity}`).join(', ')}
+                  </div>
+                  <div className="flex items-center justify-between text-xs border-t border-slate-100 pt-2">
+                    <span className="font-bold text-slate-900">{formatINR(p.total_amount)}</span>
+                    <Badge variant={p.payment_status === 'paid' ? 'profit' : 'pending'}>
+                      {p.payment_status}
+                    </Badge>
+                  </div>
+                  {(p.receipt_status === 'ordered' || p.payment_status !== 'paid') && (
+                    <div className="flex gap-2 pt-1">
+                      {p.receipt_status === 'ordered' && (
+                        <Button
+                          variant="success"
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => handleReceive(p.id)}
+                        >
+                          Receive Stock
+                        </Button>
+                      )}
+                      {p.payment_status !== 'paid' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => handleTogglePaid(p.id)}
+                        >
+                          Mark Paid
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </Card>
+              );
+            })}
+          </div>
+
+          <Card className="hidden md:block">
           <Table>
             <TableHeader>
               <TableRow>
@@ -266,6 +322,7 @@ export function PurchasesClient({
             </TableBody>
           </Table>
         </Card>
+        </>
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>

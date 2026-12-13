@@ -208,7 +208,51 @@ export function InventoryClient({ items, warehouses }: InventoryClientProps) {
         </CardContent>
       </Card>
 
-      <Card>
+      {/* Mobile Card List */}
+      <div className="space-y-3 md:hidden">
+        {filtered.map((it) => {
+          const isLow = it.sellable_qty <= it.minimum_stock_alert;
+          return (
+            <Card key={it.product_id} className="p-4 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-900 truncate">{it.product_name}</p>
+                  <span className="font-mono text-xs text-slate-500">{it.sku}</span>
+                </div>
+                {isLow ? (
+                  <Badge variant="pending" className="gap-1 shrink-0">
+                    <AlertTriangle className="h-3 w-3" />
+                    Low ({it.minimum_stock_alert})
+                  </Badge>
+                ) : (
+                  <Badge variant="profit" className="shrink-0">Healthy</Badge>
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-xs border-t border-slate-100 pt-2">
+                <div>
+                  <span className="text-slate-400 block">Sellable / Avail</span>
+                  <span className="font-semibold text-emerald-700">
+                    {it.sellable_qty} / {it.available_qty}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">Damaged / Miss</span>
+                  <span className="font-semibold text-red-600">
+                    {it.damaged_qty} / {it.missing_qty}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">Value</span>
+                  <span className="font-semibold text-slate-900">{formatINR(it.sellable_value)}</span>
+                </div>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block">
         <Table>
           <TableHeader>
             <TableRow>

@@ -268,8 +268,63 @@ export function ExpensesClient({ expenses, marketplaces }: ExpensesClientProps) 
           onAction={openNewDialog}
         />
       ) : (
-        <Card>
-          <Table>
+        <>
+          {/* Mobile Card List */}
+          <div className="space-y-3 md:hidden">
+            {filtered.map((e) => (
+              <Card key={e.id} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900 truncate">{e.description}</p>
+                    <p className="text-xs text-slate-500">
+                      {formatDateIN(e.expense_date)} · {EXPENSE_CATEGORY_LABELS[e.category] || e.category}
+                    </p>
+                  </div>
+                  <Badge
+                    variant={
+                      e.payment_status === 'paid'
+                        ? 'profit'
+                        : e.payment_status === 'cancelled'
+                          ? 'loss'
+                          : 'pending'
+                    }
+                  >
+                    {e.payment_status}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between text-xs border-t border-slate-100 pt-2">
+                  <span>
+                    Total: <strong className="text-slate-900">{formatINR(e.total_amount)}</strong>
+                  </span>
+                  <span className="text-slate-500">
+                    GST: {formatINR(e.gst_amount)} {e.itc_eligible ? '(ITC)' : ''}
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => openEditDialog(e)}
+                  >
+                    Edit
+                  </Button>
+                  {e.payment_status === 'draft' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setDeleteTarget(e)}
+                    >
+                      <Trash2 className="h-4 w-4 text-red-500" />
+                    </Button>
+                  )}
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          <Card className="hidden md:block">
+            <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Expense # / Date</TableHead>
@@ -342,6 +397,7 @@ export function ExpensesClient({ expenses, marketplaces }: ExpensesClientProps) 
             </TableBody>
           </Table>
         </Card>
+        </>
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>

@@ -135,7 +135,59 @@ export function ClaimsClient({ claims, returns, marketplaces }: ClaimsClientProp
         </Button>
       </div>
 
-      <Card>
+      {/* Mobile Card List */}
+      <div className="space-y-3 md:hidden">
+        {claims.map((c) => {
+          const ret = retMap.get(c.return_id);
+          return (
+            <Card key={c.id} className="p-4 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-mono text-sm font-semibold text-slate-900">{c.claim_reference}</p>
+                  <p className="text-xs text-slate-500">
+                    {mpMap.get(c.marketplace_id) || '—'} · {formatDateIN(c.filed_date)}
+                  </p>
+                </div>
+                <Badge
+                  variant={
+                    c.claim_status === 'recovered'
+                      ? 'profit'
+                      : c.claim_status === 'rejected'
+                        ? 'loss'
+                        : 'pending'
+                  }
+                >
+                  {CLAIM_STATUS_LABELS[c.claim_status] || c.claim_status}
+                </Badge>
+              </div>
+              <div className="flex items-center justify-between text-xs border-t border-slate-100 pt-2">
+                <span>Claim: <strong>{formatINR(c.claim_amount)}</strong></span>
+                <span>Recovered: <strong className="text-emerald-600">{formatINR(c.actual_recovery_amount)}</strong></span>
+              </div>
+              <div className="flex gap-2">
+                {c.claim_status !== 'recovered' && c.claim_status !== 'rejected' && (
+                  <Button
+                    variant="success"
+                    size="sm"
+                    className="flex-1"
+                    disabled={updatingId === c.id}
+                    onClick={() => markRecovered(c)}
+                  >
+                    Mark Recovered
+                  </Button>
+                )}
+                <Button asChild variant="outline" size="sm" className="flex-1">
+                  <Link href={`/returns/${c.return_id}`}>
+                    {ret?.return_number || 'Details'}
+                  </Link>
+                </Button>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      <Card className="hidden md:block">
         <Table>
           <TableHeader>
             <TableRow>
