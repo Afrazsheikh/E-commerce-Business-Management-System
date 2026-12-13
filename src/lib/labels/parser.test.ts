@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseLabelPages } from './parser';
+import { detectMarketplaceFromPages, parseLabelPages } from './parser';
 
 describe('Daily Shipping Label PDF Text Parser', () => {
   it('parses the real Meesho Label + Tax Invoice OCR accurately (Chandigarh vs Seller Shimla)', () => {
@@ -160,5 +160,98 @@ Total Rs.59.95 Rs.393.03
     expect(fkParsed[0].skuRaw).toBe('BOTTLE-SLV-1L');
     expect(amzParsed[0].marketplaceOrderId).toBe('402-1234567-7654321');
     expect(amzParsed[0].shippingState).toBe('Delhi');
+  });
+
+  it('extracts every single order from a bulk multi-page PDF including 2-up Flipkart labels and separate Tax Invoice pages', () => {
+    const bulkPages = [
+      // Page 1: Meesho shipping label ONLY (invoice on page 2)
+      `
+        Customer Address
+        Ramesh Kumar
+        Pune, Maharashtra, 411001
+        COD: Collect Rs. 499
+        Valmo
+        SKU Size Qty Color Order No.
+        GEAR-26MM-9T Free Size 1 Silver 555666777888_1
+      `,
+      // Page 2: Meesho Tax Invoice continuation using base Purchase Order No. (no _1)
+      `
+        TAX INVOICE Original For Recipient
+        Purchase Order No.
+        555666777888
+        Invoice No.
+        INV-8821
+        Order Date
+        10.12.2026
+        Description HSN Qty Gross Amount Discount Taxable Value Taxes Total
+        Brush Cutter Gear Head 843290 1 Rs.499.00 Rs.0.00 Rs.422.88 IGST @18.0% Rs.76.12 Rs.499.00
+        Total Rs.76.12 Rs.499.00
+      `,
+      // Page 3: Two individual Meesho orders in one page
+      `
+        Customer Address
+        Sunita Devi
+        Lucknow, Uttar Pradesh, 226001
+        Prepaid
+        Delhivery
+        SKU Size Qty Color Order No.
+        TRIM-LINE-3MM Free Size 2 Orange 111000222333_1
+        Total Rs. 320.00
+
+        Customer Address
+        Vikram Joshi
+        Indore, Madhya Pradesh, 452001
+        COD
+        Xpressbees
+        SKU Size Qty Color Order No.
+        NOZZLE-4HOLE Free Size 1 Black 444555666777_1
+        Total Rs. 249.00
+      `,
+    ];
+
+    const parsed = parseLabelPages(bulkPages, {
+      marketplaceSlug: 'meesho',
+      sourceFileName: 'Bulk_Daily_Orders.pdf',
+    });
+
+    expect(parsed).toHaveLength(3);
+    expect(parsed[0].marketplaceOrderId).toBe('555666777888_1');
+    expect(parsed[0].sellingPrice).toBe(499);
+    expect(parsed[0].invoiceNumber).toBe('INV-8821');
+    expect(parsed[0].hsnCode).toBe('843290');
+    expect(parsed[0].shippingState).toBe('Maharashtra');
+    expect(parsed[0].sourceFileName).toBe('Bulk_Daily_Orders.pdf');
+
+    expect(parsed[1].marketplaceOrderId).toBe('111000222333_1');
+    expect(parsed[1].quantity).toBe(2);
+    expect(parsed[1].shippingState).toBe('Uttar Pradesh');
+
+    expect(parsed[2].marketplaceOrderId).toBe('444555666777_1');
+    expect(parsed[2].shippingState).toBe('Madhya Pradesh');
+
+    // Also test Flipkart 2-labels-per-page "Ship To" splitting
+    const fkMultiPage = `
+      Ship To
+      Anil Sharma
+      Jaipur, Rajasthan - 302001
+      OD9000000000000001
+      SKU: SKU-A Qty: 1
+
+      Ship To
+      Meera Iyer
+      Chennai, Tamil Nadu - 600001
+      OD9000000000000002
+      SKU: SKU-B Qty: 2
+    `;
+    const fkBulk = parseLabelPages([fkMultiPage], {
+      marketplaceSlug: 'flipkart',
+      knownSkus: ['SKU-A', 'SKU-B'],
+    });
+    expect(fkBulk).toHaveLength(2);
+    expect(fkBulk[0].marketplaceOrderId).toBe('OD9000000000000001');
+    expect(fkBulk[0].shippingState).toBe('Rajasthan');
+    expect(fkBulk[1].marketplaceOrderId).toBe('OD9000000000000002');
+    expect(fkBulk[1].shippingState).toBe('Tamil Nadu');
+    expect(detectMarketplaceFromPages([fkMultiPage])).toBe('flipkart');
   });
 });

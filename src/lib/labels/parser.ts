@@ -25,6 +25,7 @@ export interface ParsedLabelOrder {
   courier: string;
   awb: string;
   paymentMode: 'COD' | 'PREPAID' | 'UNKNOWN';
+  sourceFileName?: string;
   rawSnippet: string;
 }
 
@@ -338,6 +339,7 @@ export function splitPageIntoLabelBlocks(pageText: string): string[] {
   const clean = pageText.replace(/\r/g, '').trim();
   if (!clean) return [];
 
+  // 1. Multiple Meesho "Customer Address" blocks on one page (e.g. 2-in-1 / 4-in-1 labels)
   const customerMatches = clean.match(/Customer\s*Address/gi);
   if (customerMatches && customerMatches.length > 1) {
     const parts = clean
@@ -347,7 +349,54 @@ export function splitPageIntoLabelBlocks(pageText: string): string[] {
     if (parts.length > 1) return parts;
   }
 
+  // 2. Multiple standalone "Ship To" / "Deliver To" blocks (Flipkart / Amazon; ignores "BILL TO / SHIP TO")
+  const shipMatches = clean.match(/(?:^|\n)\s*(?:Ship\s*To|Deliver\s*To)\b/gi);
+  if (shipMatches && shipMatches.length > 1) {
+    const parts = clean
+      .split(/(?=(?:^|\n)\s*(?:Ship\s*To|Deliver\s*To)\b)/gi)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length > 1) return parts;
+  }
+
+  // 3. Multiple standalone "TAX INVOICE" sections on the same page
+  const invoiceMatches = clean.match(/(?:^|\n)\s*TAX\s+INVOICE\b/gi);
+  if (invoiceMatches && invoiceMatches.length > 1) {
+    const parts = clean
+      .split(/(?=(?:^|\n)\s*TAX\s+INVOICE\b)/gi)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length > 1) return parts;
+  }
+
+  // 4. Compact multi-order page with multiple "Sub Order No" headers
+  const subOrderMatches = clean.match(/(?:^|\n)\s*Sub\s*Order\s*(?:No|ID|#)\b/gi);
+  if (subOrderMatches && subOrderMatches.length > 1) {
+    const parts = clean
+      .split(/(?=(?:^|\n)\s*Sub\s*Order\s*(?:No|ID|#)\b)/gi)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length > 1) return parts;
+  }
+
   return [clean];
+}
+
+export function detectMarketplaceFromPages(
+  pages: string[]
+): 'meesho' | 'flipkart' | 'amazon' | null {
+  const sample = pages.slice(0, 5).join('\n');
+  if (!sample.trim()) return null;
+  if (/\b\d{3}-\d{7}-\d{7}\b/.test(sample) || /Amazon\s*Transportation/i.test(sample)) {
+    return 'amazon';
+  }
+  if (/\bOD\d{10,22}\b/i.test(sample) || /\bEkart\b/i.test(sample)) {
+    return 'flipkart';
+  }
+  if (/\b\d{10,22}_\d{1,3}\b/.test(sample) || /\bValmo\b|\bMeesho\b/i.test(sample)) {
+    return 'meesho';
+  }
+  return null;
 }
 
 export function parseLabelPages(
@@ -355,12 +404,34 @@ export function parseLabelPages(
   options: {
     marketplaceSlug?: string;
     knownSkus?: string[];
+    sourceFileName?: string;
   } = {}
 ): ParsedLabelOrder[] {
   const marketplaceSlug = (options.marketplaceSlug || 'meesho').toLowerCase();
   const knownSkus = options.knownSkus || [];
+  const sourceFileName = options.sourceFileName || '';
   const results: ParsedLabelOrder[] = [];
   const seenInPdf = new Set<string>();
+
+  function mergeInvoiceIntoOrder(existing: ParsedLabelOrder, block: string) {
+    const inv = detectInvoiceDetails(block);
+    if (existing.sellingPrice === null && inv.sellingPrice !== null) {
+      existing.sellingPrice = inv.sellingPrice;
+    }
+    if (existing.grossAmount === null && inv.grossAmount !== null) {
+      existing.grossAmount = inv.grossAmount;
+    }
+    if (existing.discount === 0 && inv.discount > 0) {
+      existing.discount = inv.discount;
+    }
+    if ((!existing.productName || existing.productName === existing.skuRaw) && inv.productName) {
+      existing.productName = inv.productName;
+    }
+    if (!existing.hsnCode && inv.hsnCode) existing.hsnCode = inv.hsnCode;
+    if (existing.gstRate === null && inv.gstRate !== null) existing.gstRate = inv.gstRate;
+    if (!existing.orderDate && inv.orderDate) existing.orderDate = inv.orderDate;
+    if (!existing.invoiceNumber && inv.invoiceNumber) existing.invoiceNumber = inv.invoiceNumber;
+  }
 
   pages.forEach((rawPage, idx) => {
     const pageNumber = idx + 1;
@@ -373,19 +444,26 @@ export function parseLabelPages(
       const dedupeKey = orderId.toUpperCase();
       if (seenInPdf.has(dedupeKey)) {
         const existing = results.find((r) => r.marketplaceOrderId.toUpperCase() === dedupeKey);
-        if (existing) {
-          const inv = detectInvoiceDetails(block);
-          if (existing.sellingPrice === null && inv.sellingPrice !== null) {
-            existing.sellingPrice = inv.sellingPrice;
-          }
-          if (!existing.productName && inv.productName) existing.productName = inv.productName;
-          if (!existing.hsnCode && inv.hsnCode) existing.hsnCode = inv.hsnCode;
-          if (existing.gstRate === null && inv.gstRate !== null) existing.gstRate = inv.gstRate;
-          if (!existing.orderDate && inv.orderDate) existing.orderDate = inv.orderDate;
-          if (!existing.invoiceNumber && inv.invoiceNumber) existing.invoiceNumber = inv.invoiceNumber;
-        }
+        if (existing) mergeInvoiceIntoOrder(existing, block);
         continue;
       }
+
+      // Check if this block is a standalone TAX INVOICE page matching an earlier sub-order (e.g. PO "12345" for SubOrder "12345_1")
+      const isInvoiceContinuation =
+        /\bTAX\s+INVOICE\b/i.test(block) &&
+        !/\bCustomer\s*Address\b/i.test(block) &&
+        !/\bSKU\s+Size\s+Qty\b/i.test(block);
+      if (isInvoiceContinuation) {
+        const matchingSubOrder = results.find((r) => {
+          const idUp = r.marketplaceOrderId.toUpperCase();
+          return idUp === dedupeKey || idUp.startsWith(`${dedupeKey}_`);
+        });
+        if (matchingSubOrder) {
+          mergeInvoiceIntoOrder(matchingSubOrder, block);
+          continue;
+        }
+      }
+
       seenInPdf.add(dedupeKey);
 
       const { skuRaw, size, color, quantity } = detectProductTableRow(block, knownSkus);
@@ -400,7 +478,7 @@ export function parseLabelPages(
           : 'UNKNOWN';
 
       results.push({
-        tempId: `${pageNumber}-${dedupeKey}`,
+        tempId: `${sourceFileName || 'pdf'}-${pageNumber}-${dedupeKey}`,
         pageNumber,
         marketplaceOrderId: orderId,
         skuRaw,
@@ -424,6 +502,7 @@ export function parseLabelPages(
         courier,
         awb,
         paymentMode,
+        sourceFileName,
         rawSnippet: block.slice(0, 180).replace(/\s+/g, ' '),
       });
     }

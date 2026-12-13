@@ -11,9 +11,17 @@ import {
   ShieldCheck,
   Sparkles,
   PackagePlus,
+  Search,
+  Trash2,
+  AlertTriangle,
+  Layers,
 } from 'lucide-react';
 import { extractPdfPagesInBrowser } from '@/lib/labels/pdf-browser';
-import { parseLabelPages, type ParsedLabelOrder } from '@/lib/labels/parser';
+import {
+  detectMarketplaceFromPages,
+  parseLabelPages,
+  type ParsedLabelOrder,
+} from '@/lib/labels/parser';
 import {
   bulkImportLabelOrdersAction,
   findExistingMarketplaceOrderIdsAction,
@@ -57,6 +65,8 @@ interface ImportLabelsClientProps {
   warehouses: Warehouse[];
 }
 
+const IMPORT_BATCH_SIZE = 25;
+
 export function ImportLabelsClient({
   marketplaces,
   products,
@@ -70,11 +80,36 @@ export function ImportLabelsClient({
   const [initialStatus, setInitialStatus] = useState<
     'new' | 'confirmed' | 'packed' | 'shipped' | 'delivered'
   >('packed');
-  const [fileName, setFileName] = useState('');
+  const [fileNames, setFileNames] = useState<string[]>([]);
+  const [totalPagesRead, setTotalPagesRead] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+
   const [parsing, setParsing] = useState(false);
+  const [parseProgress, setParseProgress] = useState<{
+    fileIndex: number;
+    totalFiles: number;
+    fileName: string;
+    currentPage: number;
+    totalPages: number;
+  } | null>(null);
+
   const [importing, setImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState<{
+    processed: number;
+    total: number;
+    batch: number;
+    totalBatches: number;
+  } | null>(null);
+
   const [rows, setRows] = useState<ImportRowState[]>([]);
   const [newProductDrafts, setNewProductDrafts] = useState<Record<string, NewProductDraft>>({});
+  const [detectedHintSlug, setDetectedHintSlug] = useState<'meesho' | 'flipkart' | 'amazon' | null>(
+    null
+  );
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'new_sku' | 'duplicate'>('all');
+
   const [importResult, setImportResult] = useState<{
     importedCount: number;
     createdProductsCount: number;
@@ -95,11 +130,13 @@ export function ImportLabelsClient({
         counts.set(r.newSkuKey, (counts.get(r.newSkuKey) || 0) + 1);
       }
     }
-    return Array.from(counts.entries()).map(([key, count]) => ({
-      draft: newProductDrafts[key],
-      count,
-      key,
-    })).filter((x) => Boolean(x.draft));
+    return Array.from(counts.entries())
+      .map(([key, count]) => ({
+        draft: newProductDrafts[key],
+        count,
+        key,
+      }))
+      .filter((x) => Boolean(x.draft));
   }, [rows, newProductDrafts]);
 
   const stats = useMemo(() => {
@@ -108,63 +145,133 @@ export function ImportLabelsClient({
     const ready = rows.filter(
       (r) => !r.isDuplicate && r.selected && (Boolean(r.productId) || Boolean(r.newSkuKey))
     ).length;
+    const newSkuOrders = rows.filter(
+      (r) => !r.isDuplicate && !r.productId && Boolean(r.newSkuKey)
+    ).length;
     const newProductsNeeded = activeNewSkus.length;
-    return { total, duplicates, ready, newProductsNeeded };
+    return { total, duplicates, ready, newSkuOrders, newProductsNeeded };
   }, [rows, activeNewSkus]);
+
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (statusFilter === 'ready' && (r.isDuplicate || !r.selected)) return false;
+      if (statusFilter === 'new_sku' && (r.isDuplicate || Boolean(r.productId) || !r.newSkuKey)) {
+        return false;
+      }
+      if (statusFilter === 'duplicate' && !r.isDuplicate) return false;
+      if (q) {
+        return (
+          r.marketplaceOrderId.toLowerCase().includes(q) ||
+          r.skuRaw.toLowerCase().includes(q) ||
+          r.productName.toLowerCase().includes(q) ||
+          r.customerName.toLowerCase().includes(q) ||
+          r.shippingCity.toLowerCase().includes(q) ||
+          r.shippingState.toLowerCase().includes(q) ||
+          r.shippingPincode.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [rows, searchQuery, statusFilter]);
+
+  const currentMp = marketplaces.find((m) => m.id === marketplaceId);
+  const hintedMp =
+    detectedHintSlug && currentMp?.slug !== detectedHintSlug
+      ? marketplaces.find((m) => m.slug === detectedHintSlug)
+      : undefined;
 
   function matchProductForSku(skuRaw: string): Product | undefined {
     const clean = skuRaw.trim().toUpperCase();
     if (!clean) return undefined;
     if (productBySku.has(clean)) return productBySku.get(clean);
     return products.find(
-      (p) =>
-        p.sku.toUpperCase().includes(clean) ||
-        clean.includes(p.sku.toUpperCase())
+      (p) => p.sku.toUpperCase().includes(clean) || clean.includes(p.sku.toUpperCase())
     );
   }
 
-  async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.pdf')) {
-      toast.error('Please upload a PDF shipping label file');
+  async function processFiles(selectedFiles: File[]) {
+    const pdfFiles = selectedFiles.filter((f) => f.name.toLowerCase().endsWith('.pdf'));
+    if (pdfFiles.length === 0) {
+      toast.error('Please upload one or more PDF shipping label files');
       return;
     }
 
     setParsing(true);
     setImportResult(null);
-    setFileName(file.name);
+    setFileNames(pdfFiles.map((f) => f.name));
+    setSearchQuery('');
+    setStatusFilter('all');
+    setDetectedHintSlug(null);
 
     try {
-      const pages = await extractPdfPagesInBrowser(file);
       const mp = marketplaces.find((m) => m.id === marketplaceId);
-      const extracted = parseLabelPages(pages, {
-        marketplaceSlug: mp?.slug || 'meesho',
-        knownSkus: products.map((p) => p.sku),
-      });
+      const knownSkus = products.map((p) => p.sku);
 
-      if (extracted.length === 0) {
+      const allExtracted: ParsedLabelOrder[] = [];
+      const seenOrderIdsAcrossFiles = new Set<string>();
+      const samplePagesForDetection: string[] = [];
+      let pagesCountTotal = 0;
+
+      for (let i = 0; i < pdfFiles.length; i++) {
+        const file = pdfFiles[i];
+        const pages = await extractPdfPagesInBrowser(file, (currentPage, totalPages) => {
+          setParseProgress({
+            fileIndex: i + 1,
+            totalFiles: pdfFiles.length,
+            fileName: file.name,
+            currentPage,
+            totalPages,
+          });
+        });
+
+        pagesCountTotal += pages.length;
+        if (samplePagesForDetection.length < 5) {
+          samplePagesForDetection.push(...pages.slice(0, 5 - samplePagesForDetection.length));
+        }
+
+        const extracted = parseLabelPages(pages, {
+          marketplaceSlug: mp?.slug || 'meesho',
+          knownSkus,
+          sourceFileName: file.name,
+        });
+
+        for (const item of extracted) {
+          const key = item.marketplaceOrderId.toUpperCase();
+          if (seenOrderIdsAcrossFiles.has(key)) continue;
+          seenOrderIdsAcrossFiles.add(key);
+          allExtracted.push(item);
+        }
+      }
+
+      setTotalPagesRead(pagesCountTotal);
+      setDetectedHintSlug(detectMarketplaceFromPages(samplePagesForDetection));
+
+      if (allExtracted.length === 0) {
         toast.warning(
-          'No Order IDs detected in this PDF. Ensure it is a text-based shipping label PDF (not a scanned photo).'
+          'No Order IDs detected in the uploaded PDF(s). Ensure they are text-based shipping label PDFs (not scanned photos).'
         );
         setRows([]);
         setNewProductDrafts({});
         return;
       }
 
-      const dupCheck = await findExistingMarketplaceOrderIdsAction(
-        marketplaceId,
-        extracted.map((r) => r.marketplaceOrderId)
-      );
-      if (dupCheck.error) {
-        toast.error(dupCheck.error);
-        return;
+      // Check existing IDs in safe chunks of 400
+      const dupSet = new Set<string>();
+      const orderIds = allExtracted.map((r) => r.marketplaceOrderId);
+      for (let i = 0; i < orderIds.length; i += 400) {
+        const slice = orderIds.slice(i, i + 400);
+        const dupCheck = await findExistingMarketplaceOrderIdsAction(marketplaceId, slice);
+        if (dupCheck.error) {
+          toast.error(dupCheck.error);
+          return;
+        }
+        for (const id of dupCheck.existingIds) dupSet.add(id.toUpperCase());
       }
 
-      const dupSet = new Set(dupCheck.existingIds.map((id) => id.toUpperCase()));
       const drafts: Record<string, NewProductDraft> = {};
 
-      const mapped: ImportRowState[] = extracted.map((item) => {
+      const mapped: ImportRowState[] = allExtracted.map((item) => {
         const isDuplicate = dupSet.has(item.marketplaceOrderId.toUpperCase());
         const matchedProd = matchProductForSku(item.skuRaw);
 
@@ -219,26 +326,46 @@ export function ImportLabelsClient({
       const dupCount = mapped.filter((r) => r.isDuplicate).length;
       const newSkuCount = Object.keys(drafts).length;
       toast.success(
-        `Extracted ${mapped.length} orders · ${newSkuCount} new SKU(s)${
-          dupCount > 0 ? ` · ${dupCount} duplicate(s) skipped` : ''
-        }`
+        `Scanned ${pagesCountTotal} page(s) · Extracted ${mapped.length} single order(s)${
+          newSkuCount > 0 ? ` · ${newSkuCount} new SKU(s)` : ''
+        }${dupCount > 0 ? ` · ${dupCount} duplicate(s)` : ''}`
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to parse PDF');
     } finally {
       setParsing(false);
+      setParseProgress(null);
     }
+  }
+
+  async function handleFileInput(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length > 0) await processFiles(files);
+  }
+
+  async function handleDrop(e: React.DragEvent<HTMLLabelElement>) {
+    e.preventDefault();
+    setIsDragging(false);
+    if (parsing) return;
+    const files = Array.from(e.dataTransfer.files || []);
+    if (files.length > 0) await processFiles(files);
   }
 
   async function handleMarketplaceChange(nextMpId: string) {
     setMarketplaceId(nextMpId);
     if (rows.length === 0) return;
 
-    const dupCheck = await findExistingMarketplaceOrderIdsAction(
-      nextMpId,
-      rows.map((r) => r.marketplaceOrderId)
-    );
-    const dupSet = new Set(dupCheck.existingIds.map((id) => id.toUpperCase()));
+    const dupSet = new Set<string>();
+    const orderIds = rows.map((r) => r.marketplaceOrderId);
+    for (let i = 0; i < orderIds.length; i += 400) {
+      const dupCheck = await findExistingMarketplaceOrderIdsAction(
+        nextMpId,
+        orderIds.slice(i, i + 400)
+      );
+      for (const id of dupCheck.existingIds) dupSet.add(id.toUpperCase());
+    }
+
     setRows((prev) =>
       prev.map((r) => {
         const isDuplicate = dupSet.has(r.marketplaceOrderId.toUpperCase());
@@ -253,6 +380,14 @@ export function ImportLabelsClient({
 
   function updateRow(tempId: string, patch: Partial<ImportRowState>) {
     setRows((prev) => prev.map((r) => (r.tempId === tempId ? { ...r, ...patch } : r)));
+  }
+
+  function removeRow(tempId: string) {
+    setRows((prev) => prev.filter((r) => r.tempId !== tempId));
+  }
+
+  function toggleAllReady(selected: boolean) {
+    setRows((prev) => prev.map((r) => (r.isDuplicate ? r : { ...r, selected })));
   }
 
   function updateNewDraft(key: string, patch: Partial<NewProductDraft>) {
@@ -272,80 +407,117 @@ export function ImportLabelsClient({
       return;
     }
 
-    const newProductsPayload = activeNewSkus.map(({ draft }) => ({
-      sku: draft.sku.trim().toUpperCase(),
-      product_name: draft.product_name.trim() || draft.sku,
-      hsn_code: draft.hsn_code.trim(),
-      variant_label: draft.variant_label.trim(),
-      purchase_cost: Number(draft.purchase_cost || 0),
-      packaging_cost: Number(draft.packaging_cost || 0),
-      selling_price: Number(draft.selling_price || 0),
-      gst_rate: Number(draft.gst_rate || 5),
-    }));
-
+    const totalBatches = Math.ceil(toImport.length / IMPORT_BATCH_SIZE);
     setImporting(true);
-    const res = await bulkImportLabelOrdersAction({
-      marketplace_id: marketplaceId,
-      warehouse_id: warehouses[0]?.id || '',
-      initial_status: initialStatus,
-      new_products: newProductsPayload,
-      rows: toImport.map((r) => {
-        const draft = !r.productId && r.newSkuKey ? newProductDrafts[r.newSkuKey] : undefined;
-        return {
-          marketplace_order_id: r.marketplaceOrderId,
-          order_date: r.resolvedDate,
-          product_id: r.productId,
-          new_sku_key: draft ? draft.sku.trim().toUpperCase() : '',
-          quantity: r.quantity,
-          selling_price:
-            r.resolvedPrice > 0
-              ? r.resolvedPrice
-              : Number(draft?.selling_price || 0),
-          discount: r.discount || 0,
-          customer_name: r.customerName,
-          shipping_address: r.shippingAddress,
-          shipping_city: r.shippingCity,
-          shipping_state: r.shippingState,
-          shipping_state_code: r.shippingStateCode,
-          shipping_pincode: r.shippingPincode,
-          courier: r.courier,
-          awb: r.awb,
-          invoice_number: r.invoiceNumber,
-          payment_mode: r.paymentMode,
-        };
-      }),
+    setImportProgress({
+      processed: 0,
+      total: toImport.length,
+      batch: 1,
+      totalBatches,
     });
-    setImporting(false);
 
-    if (res.error) {
-      toast.error(res.error);
-      return;
+    let totalImported = 0;
+    let totalCreatedProducts = 0;
+    let totalSkipped = 0;
+    const allErrors: string[] = [];
+    const importedIds = new Set<string>();
+
+    for (let b = 0; b < totalBatches; b++) {
+      const batchRows = toImport.slice(b * IMPORT_BATCH_SIZE, (b + 1) * IMPORT_BATCH_SIZE);
+
+      setImportProgress({
+        processed: b * IMPORT_BATCH_SIZE,
+        total: toImport.length,
+        batch: b + 1,
+        totalBatches,
+      });
+
+      // Only pass new product drafts referenced by rows in this batch
+      // (Server action auto-skips creation if already created in an earlier batch while resolving SKU cleanly)
+      const batchDraftKeys = Array.from(
+        new Set(batchRows.filter((r) => !r.productId && r.newSkuKey).map((r) => r.newSkuKey))
+      );
+      const batchNewProducts = batchDraftKeys
+        .map((key) => newProductDrafts[key])
+        .filter(Boolean)
+        .map((draft) => ({
+          sku: draft.sku.trim().toUpperCase(),
+          product_name: draft.product_name.trim() || draft.sku,
+          hsn_code: draft.hsn_code.trim(),
+          variant_label: draft.variant_label.trim(),
+          purchase_cost: Number(draft.purchase_cost || 0),
+          packaging_cost: Number(draft.packaging_cost || 0),
+          selling_price: Number(draft.selling_price || 0),
+          gst_rate: Number(draft.gst_rate || 5),
+        }));
+
+      const res = await bulkImportLabelOrdersAction({
+        marketplace_id: marketplaceId,
+        warehouse_id: warehouses[0]?.id || '',
+        initial_status: initialStatus,
+        new_products: batchNewProducts,
+        rows: batchRows.map((r) => {
+          const draft = !r.productId && r.newSkuKey ? newProductDrafts[r.newSkuKey] : undefined;
+          return {
+            marketplace_order_id: r.marketplaceOrderId,
+            order_date: r.resolvedDate,
+            product_id: r.productId,
+            new_sku_key: draft ? draft.sku.trim().toUpperCase() : '',
+            quantity: r.quantity,
+            selling_price:
+              r.resolvedPrice > 0
+                ? r.resolvedPrice
+                : Number(draft?.selling_price || 0),
+            discount: r.discount || 0,
+            customer_name: r.customerName,
+            shipping_address: r.shippingAddress,
+            shipping_city: r.shippingCity,
+            shipping_state: r.shippingState,
+            shipping_state_code: r.shippingStateCode,
+            shipping_pincode: r.shippingPincode,
+            courier: r.courier,
+            awb: r.awb,
+            invoice_number: r.invoiceNumber,
+            payment_mode: r.paymentMode,
+          };
+        }),
+      });
+
+      if (res.error) {
+        allErrors.push(`Batch ${b + 1}: ${res.error}`);
+      } else {
+        totalImported += res.importedCount ?? 0;
+        totalCreatedProducts += res.createdProductsCount ?? 0;
+        totalSkipped += res.skippedDuplicateCount ?? 0;
+        if (res.errors?.length) allErrors.push(...res.errors);
+        for (const r of batchRows) importedIds.add(r.marketplaceOrderId.toUpperCase());
+      }
     }
 
-    const importedCount = res.importedCount ?? 0;
-    const createdProductsCount = res.createdProductsCount ?? 0;
-    const skippedDuplicateCount = res.skippedDuplicateCount ?? 0;
+    setImporting(false);
+    setImportProgress(null);
 
     setImportResult({
-      importedCount,
-      createdProductsCount,
-      skippedDuplicateCount,
-      errors: res.errors || [],
+      importedCount: totalImported,
+      createdProductsCount: totalCreatedProducts,
+      skippedDuplicateCount: totalSkipped,
+      errors: allErrors,
     });
 
-    const importedIds = new Set(toImport.map((r) => r.marketplaceOrderId.toUpperCase()));
-    setRows((prev) =>
-      prev.map((r) =>
-        importedIds.has(r.marketplaceOrderId.toUpperCase())
-          ? { ...r, isDuplicate: true, selected: false }
-          : r
-      )
-    );
+    if (importedIds.size > 0) {
+      setRows((prev) =>
+        prev.map((r) =>
+          importedIds.has(r.marketplaceOrderId.toUpperCase())
+            ? { ...r, isDuplicate: true, selected: false }
+            : r
+        )
+      );
+    }
 
     toast.success(
-      `Imported ${importedCount} order(s)${
-        createdProductsCount > 0 ? ` · Created ${createdProductsCount} product(s)` : ''
-      }${skippedDuplicateCount > 0 ? ` · Skipped ${skippedDuplicateCount} duplicate(s)` : ''}`
+      `Imported ${totalImported} order(s)${
+        totalCreatedProducts > 0 ? ` · Created ${totalCreatedProducts} SKU(s)` : ''
+      }${totalSkipped > 0 ? ` · Skipped ${totalSkipped} duplicate(s)` : ''}`
     );
     router.refresh();
   }
@@ -356,8 +528,11 @@ export function ImportLabelsClient({
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Sparkles className="h-4 w-4 text-blue-600" />
-            1. Select Marketplace & Daily Label PDF
+            1. Select Marketplace & Bulk Label PDF(s)
           </CardTitle>
+          <CardDescription>
+            Drop one bulk PDF containing dozens/hundreds of orders (1 label per page, Label + Tax Invoice pages, or 4-in-1 sheets) — every single order is split and read individually.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -410,33 +585,81 @@ export function ImportLabelsClient({
             </div>
           </div>
 
-          <label className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center hover:border-blue-400 hover:bg-blue-50/40 transition-colors cursor-pointer">
+          <label
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
+            className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors cursor-pointer ${
+              isDragging
+                ? 'border-blue-500 bg-blue-50'
+                : 'border-slate-300 bg-slate-50/70 hover:border-blue-400 hover:bg-blue-50/40'
+            }`}
+          >
             {parsing ? (
               <Loader2 className="h-8 w-8 animate-spin text-blue-600 mb-2" />
             ) : (
               <FileUp className="h-8 w-8 text-blue-600 mb-2" />
             )}
             <span className="text-sm font-semibold text-slate-900">
-              {parsing
-                ? 'Extracting orders from PDF...'
-                : fileName
-                  ? `Selected: ${fileName} (Tap to upload another PDF)`
-                  : 'Tap or drop your daily Meesho / Flipkart / Amazon Label PDF'}
+              {parsing && parseProgress
+                ? `Reading PDF ${parseProgress.fileIndex}/${parseProgress.totalFiles} (${parseProgress.fileName}) · Page ${parseProgress.currentPage} of ${parseProgress.totalPages}...`
+                : parsing
+                  ? 'Extracting individual orders from PDF...'
+                  : fileNames.length > 0
+                    ? `Loaded ${fileNames.length} file(s): ${fileNames.join(', ')} (${totalPagesRead} pages) · Tap or drop more PDFs`
+                    : 'Tap or drop bulk Label PDF(s) — supports 100+ single orders per PDF'}
             </span>
-            <span className="text-xs text-slate-500 mt-1 flex items-center gap-1">
+            {parsing && parseProgress && parseProgress.totalPages > 0 && (
+              <div className="w-full max-w-sm mt-3 h-2 rounded-full bg-slate-200 overflow-hidden">
+                <div
+                  className="h-full bg-blue-600 transition-all duration-150"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round((parseProgress.currentPage / parseProgress.totalPages) * 100)
+                    )}%`,
+                  }}
+                />
+              </div>
+            )}
+            <span className="text-xs text-slate-500 mt-1.5 flex items-center gap-1">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-              Parsed locally in browser · PDF is NOT stored · New SKUs are auto-created
+              Parsed locally in browser · Bulk multi-page & 4-in-1 supported · PDF is NOT stored
             </span>
             <input
               type="file"
               accept="application/pdf,.pdf"
+              multiple
               className="hidden"
-              onChange={handleFileSelect}
+              onChange={handleFileInput}
               disabled={parsing}
             />
           </label>
         </CardContent>
       </Card>
+
+      {hintedMp && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-amber-900">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+            <span>
+              Detected <strong>{hintedMp.name}</strong> order format inside this PDF, but currently{' '}
+              <strong>{currentMp?.name}</strong> is selected.
+            </span>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => handleMarketplaceChange(hintedMp.id)}
+            className="bg-white border-amber-300 text-amber-900 hover:bg-amber-100"
+          >
+            Switch to {hintedMp.name}
+          </Button>
+        </div>
+      )}
 
       {importResult && (
         <Card className="border-emerald-200 bg-emerald-50/60">
@@ -475,7 +698,12 @@ export function ImportLabelsClient({
       {rows.length > 0 && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <KpiCard title="Labels Found" value={String(stats.total)} tone="sales" />
+            <KpiCard
+              title="Single Orders Found"
+              value={String(stats.total)}
+              subtitle={`Across ${totalPagesRead} PDF page(s)`}
+              tone="sales"
+            />
             <KpiCard title="Ready to Import" value={String(stats.ready)} tone="profit" />
             <KpiCard
               title="Duplicates Skipped"
@@ -504,7 +732,7 @@ export function ImportLabelsClient({
                   2. New Products Detected ({activeNewSkus.length}) — Add Purchase & Packaging Cost
                 </CardTitle>
                 <CardDescription>
-                  These SKUs are not in your Products list yet. Enter their purchase and packaging cost once — they will be saved automatically and skipped on future uploads.
+                  These SKUs are not in your Products list yet. Enter their purchase and packaging cost once — they will be saved automatically and skipped on future bulk uploads.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -603,29 +831,111 @@ export function ImportLabelsClient({
           ) : (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-800 flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-              All SKUs in this PDF are already in your Products list — purchase & packaging costs are applied automatically (cost entry skipped).
+              All SKUs in this bulk upload are already in your Products list — purchase & packaging costs are applied automatically (cost entry skipped).
             </div>
           )}
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <p className="text-xs text-slate-500">
-              Review orders below. Duplicate Order IDs are automatically unchecked and blocked from re-importing.
-            </p>
-            <Button
-              variant="primary"
-              disabled={importing || stats.ready === 0}
-              onClick={handleImport}
-              className="w-full sm:w-auto"
-            >
-              {importing && <Loader2 className="h-4 w-4 animate-spin" />}
-              Import {stats.ready} New Order(s)
-              {stats.newProductsNeeded > 0 ? ` & Create ${stats.newProductsNeeded} SKU(s)` : ''}
-            </Button>
-          </div>
+          {/* Filter, Search & Bulk Import Bar */}
+          <Card className="p-3.5 sm:p-4 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: `All (${stats.total})` },
+                    { id: 'ready', label: `Ready (${stats.ready})` },
+                    { id: 'new_sku', label: `New SKU (${stats.newSkuOrders})` },
+                    { id: 'duplicate', label: `Duplicates (${stats.duplicates})` },
+                  ] as const
+                ).map((tab) => (
+                  <Button
+                    key={tab.id}
+                    type="button"
+                    size="sm"
+                    variant={statusFilter === tab.id ? 'primary' : 'outline'}
+                    onClick={() => setStatusFilter(tab.id)}
+                  >
+                    {tab.label}
+                  </Button>
+                ))}
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div className="relative flex-1 sm:w-64">
+                  <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search Order ID, SKU, City..."
+                    className="pl-8 h-8 text-xs"
+                  />
+                </div>
+                <div className="flex gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => toggleAllReady(true)}
+                  >
+                    Select All
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => toggleAllReady(false)}
+                  >
+                    Unselect All
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {importing && importProgress && (
+              <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-medium text-blue-900">
+                  <span className="flex items-center gap-1.5">
+                    <Layers className="h-3.5 w-3.5 text-blue-600" />
+                    Saving Batch {importProgress.batch} of {importProgress.totalBatches}...
+                  </span>
+                  <span>
+                    {Math.min(importProgress.processed + IMPORT_BATCH_SIZE, importProgress.total)} /{' '}
+                    {importProgress.total} orders
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-blue-200 overflow-hidden">
+                  <div
+                    className="h-full bg-blue-600 transition-all duration-200"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round((importProgress.batch / importProgress.totalBatches) * 100)
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-1 border-t border-slate-100">
+              <p className="text-xs text-slate-500">
+                Showing <strong>{filteredRows.length}</strong> of {rows.length} single orders. Duplicate Order IDs are automatically skipped.
+              </p>
+              <Button
+                variant="primary"
+                disabled={importing || stats.ready === 0}
+                onClick={handleImport}
+                className="w-full sm:w-auto"
+              >
+                {importing && <Loader2 className="h-4 w-4 animate-spin" />}
+                Import {stats.ready} New Order(s)
+                {stats.newProductsNeeded > 0 ? ` & Create ${stats.newProductsNeeded} SKU(s)` : ''}
+              </Button>
+            </div>
+          </Card>
 
           {/* Mobile Card List */}
           <div className="space-y-3 md:hidden">
-            {rows.map((r) => {
+            {filteredRows.map((r) => {
               const selectValue = r.productId
                 ? r.productId
                 : r.newSkuKey
@@ -649,19 +959,31 @@ export function ImportLabelsClient({
                         <p className="font-mono text-sm font-semibold text-slate-900 truncate">
                           {r.marketplaceOrderId}
                         </p>
-                        <p className="text-xs text-slate-500">
-                          Page {r.pageNumber} · {r.shippingState || r.shippingPincode || 'State N/A'}
+                        <p className="text-xs text-slate-500 truncate">
+                          {r.customerName ? `${r.customerName} · ` : ''}
+                          Page {r.pageNumber} · {r.shippingCity || r.shippingState || r.shippingPincode || 'Location N/A'}
                           {r.courier ? ` · ${r.courier}` : ''}
                         </p>
                       </div>
                     </label>
-                    {r.isDuplicate ? (
-                      <Badge variant="pending">Duplicate</Badge>
-                    ) : r.productId ? (
-                      <Badge variant="profit">Existing SKU</Badge>
-                    ) : (
-                      <Badge variant="sales">Auto-Create SKU</Badge>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {r.isDuplicate ? (
+                        <Badge variant="pending">Duplicate</Badge>
+                      ) : r.productId ? (
+                        <Badge variant="profit">Existing</Badge>
+                      ) : (
+                        <Badge variant="sales">New SKU</Badge>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => removeRow(r.tempId)}
+                        aria-label={`Remove ${r.marketplaceOrderId}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                      </Button>
+                    </div>
                   </div>
 
                   {!r.isDuplicate && (
@@ -749,17 +1071,18 @@ export function ImportLabelsClient({
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-10">Inc</TableHead>
-                  <TableHead>Order ID / Courier</TableHead>
+                  <TableHead>Order ID / Customer</TableHead>
                   <TableHead>Label SKU</TableHead>
                   <TableHead>Product / SKU</TableHead>
                   <TableHead className="w-20">Qty</TableHead>
                   <TableHead className="w-28">Selling Price (₹)</TableHead>
-                  <TableHead>State / Pin</TableHead>
+                  <TableHead>Location / Pin</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead className="w-12 text-right">Del</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((r) => {
+                {filteredRows.map((r) => {
                   const selectValue = r.productId
                     ? r.productId
                     : r.newSkuKey
@@ -784,13 +1107,20 @@ export function ImportLabelsClient({
                           {r.marketplaceOrderId}
                         </p>
                         <p className="text-[11px] text-slate-500">
-                          {r.courier || 'Courier'} {r.awb ? `· ${r.awb}` : ''} · {r.resolvedDate}
+                          {r.customerName ? `${r.customerName} · ` : ''}
+                          {r.courier || 'Courier'}
+                          {r.awb ? ` · ${r.awb}` : ''} · {r.resolvedDate}
                         </p>
+                        {fileNames.length > 1 && r.sourceFileName && (
+                          <p className="text-[10px] text-slate-400">
+                            {r.sourceFileName} (p.{r.pageNumber})
+                          </p>
+                        )}
                       </TableCell>
                       <TableCell className="font-mono text-xs text-slate-600">
                         {r.skuRaw || '—'}
                       </TableCell>
-                      <TableCell className="min-w-[220px]">
+                      <TableCell className="min-w-[210px]">
                         <Select
                           disabled={r.isDuplicate}
                           value={selectValue}
@@ -858,7 +1188,9 @@ export function ImportLabelsClient({
                         />
                       </TableCell>
                       <TableCell className="text-xs">
-                        {r.shippingState || '—'}
+                        {r.shippingCity && r.shippingCity !== r.shippingState
+                          ? `${r.shippingCity}, ${r.shippingState || ''}`
+                          : r.shippingState || '—'}
                         {r.shippingPincode && (
                           <span className="block text-slate-400">{r.shippingPincode}</span>
                         )}
@@ -871,6 +1203,17 @@ export function ImportLabelsClient({
                         ) : (
                           <Badge variant="sales">Auto-Create</Badge>
                         )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => removeRow(r.tempId)}
+                          aria-label={`Remove ${r.marketplaceOrderId}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                        </Button>
                       </TableCell>
                     </TableRow>
                   );

@@ -32,10 +32,10 @@ export default async function ImportLabelsPage() {
           Back to Orders
         </Link>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Upload Daily Label PDF
+          Bulk PDF Order Import
         </h1>
         <p className="text-sm text-slate-500">
-          Upload your Meesho, Flipkart, or Amazon shipping label PDF to extract daily orders automatically. The PDF is processed in your browser and never stored in the database, with automatic duplicate protection.
+          Upload one bulk shipping label PDF containing dozens or hundreds of orders (or drop multiple PDFs). Every single order is extracted automatically in your browser, never stored as a bulky PDF, with duplicate order protection and auto-SKU creation.
         </p>
       </div>
 

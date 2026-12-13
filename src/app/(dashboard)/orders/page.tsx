@@ -40,8 +40,8 @@ export default async function OrdersPage() {
           </Button>
           <Button asChild variant="outline">
             <Link href="/orders/import-labels">
-              <FileUp className="h-4 w-4" />
-              Upload Label PDF
+              <FileUp className="h-4 w-4 text-blue-600" />
+              Bulk Upload Label PDF
             </Link>
           </Button>
           <Button asChild variant="primary">
