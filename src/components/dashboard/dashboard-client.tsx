@@ -5,27 +5,22 @@ import Link from 'next/link';
 import {
   BarChart,
   Bar,
-  LineChart,
-  Line,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
   Legend,
 } from 'recharts';
 import {
   IndianRupee,
   TrendingUp,
+  TrendingDown,
   ShoppingCart,
-  RotateCcw,
-  Truck,
-  PackageCheck,
-  AlertTriangle,
   Wallet,
+  FileUp,
+  ArrowRight,
+  AlertTriangle,
 } from 'lucide-react';
 import { calculateProfitAndLoss } from '@/lib/accounting/engine';
 import {
@@ -34,16 +29,14 @@ import {
   type DatePreset,
 } from '@/lib/accounting/date-filters';
 import { formatDateIN, formatINR, formatPercent } from '@/lib/accounting/format';
-import { ORDER_STATUS_LABELS, RETURN_TYPE_LABELS } from '@/lib/accounting/constants';
+import { ORDER_STATUS_LABELS } from '@/lib/accounting/constants';
 import type { FullBusinessDataset } from '@/lib/data/business-data';
 import { KpiCard } from '@/components/shared/kpi-card';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-
-const COLORS = ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
 
 export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
   const [preset, setPreset] = useState<DatePreset>('this_month');
@@ -63,52 +56,34 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
 
   const pnl = useMemo(() => calculateProfitAndLoss(filteredData), [filteredData]);
 
-  // Inventory metrics (always current real-time state from ledger)
-  const inventoryStats = useMemo(() => {
-    let sellableVal = 0;
-    let damagedVal = 0;
-    const lowStock: typeof dataset.inventorySummary = [];
-
-    for (const s of dataset.inventorySummary) {
-      sellableVal += Number(s.sellable_value || 0);
-      damagedVal += Number(s.damaged_value || 0);
-      if (s.product_status === 'active' && s.sellable_qty <= s.minimum_stock_alert) {
-        lowStock.push(s);
-      }
-    }
-    return { sellableVal, damagedVal, lowStock };
-  }, [dataset]);
-
-  const totalFeesAndExpenses =
+  const marketplaceFeesTotal =
     pnl.marketplaceCommissions +
     pnl.forwardShippingFees +
     pnl.closingAndCollectionFees +
     pnl.otherMarketplaceFees +
     pnl.nonRecoverableFeeGst +
-    pnl.otherDirectOrderCosts +
+    pnl.otherDirectOrderCosts;
+
+  const returnAndLossTotal =
+    pnl.returnAndRtoExpenses + pnl.confirmedInventoryWriteOffs - pnl.actualClaimRecoveries;
+
+  const totalCostOutflow =
+    pnl.netCogs +
+    marketplaceFeesTotal +
     pnl.totalOperatingExpenses +
-    pnl.confirmedInventoryWriteOffs;
+    pnl.confirmedInventoryWriteOffs -
+    pnl.actualClaimRecoveries;
 
-  const returnRate =
-    pnl.deliveredOrders > 0 ? (pnl.customerReturnCount / pnl.deliveredOrders) * 100 : 0;
-  const rtoRate = pnl.totalOrders > 0 ? (pnl.rtoOrderCount / pnl.totalOrders) * 100 : 0;
+  const lowStockCount = useMemo(
+    () =>
+      dataset.inventorySummary.filter(
+        (s) => s.product_status === 'active' && s.sellable_qty <= s.minimum_stock_alert
+      ).length,
+    [dataset.inventorySummary]
+  );
 
-  // Monthly trends across last 6 months from real database records
+  // Simple last-6-months Revenue vs Net Profit chart
   const monthlySeries = useMemo(() => {
-    const months = new Map<
-      string,
-      {
-        month: string;
-        sales: number;
-        profit: number;
-        expenses: number;
-        delivered: number;
-        returns: number;
-        rto: number;
-      }
-    >();
-
-    // Collect distinct YYYY-MM buckets from orders, returns, expenses
     const bucketKeys = new Set<string>();
     for (const o of dataset.orders) {
       if (mpFilter === 'all' || o.marketplace_id === mpFilter) {
@@ -126,81 +101,34 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
       }
     }
 
-    const sortedMonths = Array.from(bucketKeys).sort().slice(-6);
-    for (const ym of sortedMonths) {
-      const mStart = `${ym}-01`;
-      const mEnd = `${ym}-31`;
-      const mDataset = filterDatasetByRange(dataset, mStart, mEnd, mpFilter);
-      const mPnl = calculateProfitAndLoss(mDataset);
-      months.set(ym, {
-        month: ym,
-        sales: mPnl.netSalesExclGst,
-        profit: mPnl.operatingNetProfit,
-        expenses:
-          mPnl.totalOperatingExpenses +
-          mPnl.marketplaceCommissions +
-          mPnl.forwardShippingFees +
-          mPnl.closingAndCollectionFees +
-          mPnl.otherMarketplaceFees,
-        delivered: mPnl.deliveredOrders,
-        returns: mPnl.customerReturnCount,
-        rto: mPnl.rtoOrderCount,
+    return Array.from(bucketKeys)
+      .sort()
+      .slice(-6)
+      .map((ym) => {
+        const mPnl = calculateProfitAndLoss(
+          filterDatasetByRange(dataset, `${ym}-01`, `${ym}-31`, mpFilter)
+        );
+        return {
+          month: ym,
+          revenue: mPnl.netSalesExclGst,
+          profit: mPnl.operatingNetProfit,
+        };
       });
-    }
-
-    return Array.from(months.values());
   }, [dataset, mpFilter]);
 
-  const inventoryValuationChart = useMemo(
-    () =>
-      dataset.inventorySummary
-        .filter((s) => s.sellable_value > 0 || s.damaged_value > 0)
-        .slice(0, 8)
-        .map((s) => ({
-          sku: s.sku,
-          sellable: Number(s.sellable_value),
-          damaged: Number(s.damaged_value),
-        })),
-    [dataset.inventorySummary]
-  );
-
-  const topProfitableProducts = useMemo(
-    () =>
-      [...pnl.productBreakdown]
-        .filter((p) => p.contributionProfit > 0)
-        .sort((a, b) => b.contributionProfit - a.contributionProfit)
-        .slice(0, 5),
-    [pnl.productBreakdown]
-  );
-
-  const lossProducts = useMemo(
-    () =>
-      [...pnl.productBreakdown]
-        .filter((p) => p.contributionProfit < 0)
-        .sort((a, b) => a.contributionProfit - b.contributionProfit)
-        .slice(0, 5),
-    [pnl.productBreakdown]
-  );
-
-  const pendingClaims = useMemo(
-    () =>
-      dataset.claims
-        .filter((c) => ['pending', 'approved', 'partially_approved'].includes(c.claim_status))
-        .slice(0, 5),
-    [dataset.claims]
-  );
-
-  const recentOrders = filteredData.orders.slice(0, 6);
-  const recentReturns = filteredData.returns.slice(0, 6);
+  const recentOrders = filteredData.orders.slice(0, 5);
+  const isProfit = pnl.operatingNetProfit >= 0;
 
   return (
-    <div className="space-y-6">
-      {/* Header + Global Date & Marketplace Filters */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+    <div className="space-y-5">
+      {/* Simple Header & Filters */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Seller Dashboard</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Revenue & Profit Overview
+          </h1>
           <p className="text-sm text-slate-500">
-            Live business performance computed directly from your ledger ({start} to {end})
+            Simple summary of your sales, expenses, and actual net profit ({start} to {end})
           </p>
         </div>
 
@@ -254,93 +182,137 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
         </div>
       </div>
 
-      {/* Primary KPI Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-7 gap-3">
+      {/* 4 Essential KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <KpiCard
-          title="Gross Sales"
-          value={formatINR(pnl.grossSalesExclGst)}
-          subtitle="Excl. output GST"
+          title="Net Revenue"
+          value={formatINR(pnl.netSalesExclGst)}
+          subtitle="After returns & excl. GST"
           tone="sales"
           icon={<IndianRupee className="h-4 w-4" />}
         />
         <KpiCard
-          title="Net Revenue"
-          value={formatINR(pnl.netSalesExclGst)}
-          subtitle="After reversals"
-          tone="sales"
-          icon={<TrendingUp className="h-4 w-4" />}
-        />
-        <KpiCard
-          title="Gross Profit"
-          value={formatINR(pnl.grossProfit)}
-          subtitle={`COGS: ${formatINR(pnl.netCogs)}`}
-          tone={pnl.grossProfit >= 0 ? 'profit' : 'loss'}
-        />
-        <KpiCard
-          title="Total Expenses"
-          value={formatINR(totalFeesAndExpenses)}
-          subtitle="Fees + Ops + Loss"
+          title="Total Costs & Fees"
+          value={formatINR(totalCostOutflow)}
+          subtitle="Product + Fees + Expenses"
           tone="loss"
           icon={<Wallet className="h-4 w-4" />}
         />
         <KpiCard
-          title="Net Profit"
+          title={isProfit ? 'Net Profit' : 'Net Loss'}
           value={formatINR(pnl.operatingNetProfit)}
           subtitle={`Margin: ${formatPercent(pnl.profitMarginPct)}`}
-          tone={pnl.operatingNetProfit >= 0 ? 'profit' : 'loss'}
-          icon={<TrendingUp className="h-4 w-4" />}
+          tone={isProfit ? 'profit' : 'loss'}
+          icon={
+            isProfit ? (
+              <TrendingUp className="h-4 w-4" />
+            ) : (
+              <TrendingDown className="h-4 w-4" />
+            )
+          }
         />
         <KpiCard
-          title="Sellable Stock"
-          value={formatINR(inventoryStats.sellableVal)}
-          subtitle="Live valuation"
-          tone="profit"
-          icon={<PackageCheck className="h-4 w-4" />}
-        />
-        <KpiCard
-          title="Damaged Stock"
-          value={formatINR(inventoryStats.damagedVal)}
-          subtitle="Non-sellable"
-          tone="loss"
-          icon={<AlertTriangle className="h-4 w-4" />}
-        />
-      </div>
-
-      {/* Order & Return Funnel KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-        <KpiCard
-          title="Total Orders"
+          title="Orders"
           value={String(pnl.totalOrders)}
+          subtitle={`${pnl.deliveredOrders} Delivered · ${pnl.customerReturnCount + pnl.rtoOrderCount} Ret/RTO`}
+          tone="default"
           icon={<ShoppingCart className="h-4 w-4" />}
         />
-        <KpiCard title="Delivered" value={String(pnl.deliveredOrders)} tone="profit" />
-        <KpiCard title="Cancelled" value={String(pnl.cancelledOrders)} />
-        <KpiCard
-          title="Cust. Returns"
-          value={String(pnl.customerReturnCount)}
-          tone="pending"
-          icon={<RotateCcw className="h-4 w-4" />}
-        />
-        <KpiCard
-          title="RTO Orders"
-          value={String(pnl.rtoOrderCount)}
-          tone="pending"
-          icon={<Truck className="h-4 w-4" />}
-        />
-        <KpiCard title="Return Rate" value={formatPercent(returnRate)} tone="pending" />
-        <KpiCard title="RTO Rate" value={formatPercent(rtoRate)} tone="pending" />
       </div>
 
-      {/* Charts Section (8 Charts) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* 1. Monthly Sales vs Profit */}
-        <Card>
-          <CardHeader>
-            <CardTitle>1. Monthly Sales vs Net Profit</CardTitle>
+      {/* Quick Action Strip for Daily Use */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="primary" size="sm">
+            <Link href="/orders/import-labels">
+              <FileUp className="h-4 w-4" />
+              Upload Daily Label PDF
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/orders/new">+ Manual Order</Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/expenses">+ Add Expense</Link>
+          </Button>
+        </div>
+
+        {lowStockCount > 0 && (
+          <Link
+            href="/inventory"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1 hover:bg-amber-100"
+          >
+            <AlertTriangle className="h-3.5 w-3.5" />
+            {lowStockCount} SKU(s) low on stock
+          </Link>
+        )}
+      </div>
+
+      {/* Simple Profit & Loss Breakdown + Monthly Chart */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+        <Card className="lg:col-span-2">
+          <CardHeader className="flex flex-row items-center justify-between pb-3">
+            <CardTitle>How Your Profit Adds Up</CardTitle>
+            <Link
+              href="/profit-loss"
+              className="text-xs font-medium text-blue-600 hover:underline inline-flex items-center gap-1"
+            >
+              Full P&L <ArrowRight className="h-3 w-3" />
+            </Link>
           </CardHeader>
-          <CardContent className="h-60 sm:h-72 min-w-0">
+          <CardContent className="space-y-3 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">Net Revenue (Sales - Returns)</span>
+              <span className="font-semibold text-blue-600">
+                {formatINR(pnl.netSalesExclGst)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">Less: Product Cost (COGS)</span>
+              <span className="font-medium text-slate-800">-{formatINR(pnl.netCogs)}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">Less: Marketplace Fees</span>
+              <span className="font-medium text-red-600">
+                -{formatINR(marketplaceFeesTotal)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">Less: Business Expenses</span>
+              <span className="font-medium text-red-600">
+                -{formatINR(pnl.totalOperatingExpenses - pnl.returnAndRtoExpenses)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">Less: Return, RTO & Damage Losses</span>
+              <span className="font-medium text-red-600">
+                {returnAndLossTotal >= 0
+                  ? `-${formatINR(returnAndLossTotal)}`
+                  : `+${formatINR(Math.abs(returnAndLossTotal))}`}
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-base">
+              <span className="font-bold text-slate-900">
+                {isProfit ? 'Actual Net Profit' : 'Actual Net Loss'}
+              </span>
+              <span
+                className={`font-bold ${isProfit ? 'text-emerald-600' : 'text-red-600'}`}
+              >
+                {formatINR(pnl.operatingNetProfit)}
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-3">
+          <CardHeader>
+            <CardTitle>Monthly Revenue vs Net Profit</CardTitle>
+          </CardHeader>
+          <CardContent className="h-60 sm:h-64 min-w-0">
             {monthlySeries.length === 0 ? (
-              <NoChartData />
+              <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                Add orders or upload a label PDF to see your monthly Revenue vs Profit trend.
+              </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthlySeries}>
@@ -349,405 +321,96 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
                   <YAxis fontSize={12} />
                   <Tooltip formatter={(val) => formatINR(Number(val))} />
                   <Legend />
-                  <Bar dataKey="sales" name="Net Sales" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="revenue" name="Revenue" fill="#2563eb" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="profit" name="Net Profit" fill="#10b981" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             )}
           </CardContent>
         </Card>
-
-        {/* 2. Marketplace-wise Sales */}
-        <Card>
-          <CardHeader>
-            <CardTitle>2. Marketplace-wise Net Sales</CardTitle>
-          </CardHeader>
-          <CardContent className="h-60 sm:h-72 min-w-0">
-            {pnl.marketplaceBreakdown.length === 0 ? (
-              <NoChartData />
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={pnl.marketplaceBreakdown}
-                    dataKey="netSalesExclGst"
-                    nameKey="marketplaceName"
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={90}
-                    label={(e) => `${e.name}: ${formatINR(e.value)}`}
-                  >
-                    {pnl.marketplaceBreakdown.map((_, idx) => (
-                      <Cell key={idx} fill={COLORS[idx % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(val) => formatINR(Number(val))} />
-                </PieChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* 3. Marketplace-wise Net Profit */}
-        <Card>
-          <CardHeader>
-            <CardTitle>3. Marketplace-wise Net Profit</CardTitle>
-          </CardHeader>
-          <CardContent className="h-60 sm:h-72 min-w-0">
-            {pnl.marketplaceBreakdown.length === 0 ? (
-              <NoChartData />
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={pnl.marketplaceBreakdown}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="marketplaceName" fontSize={12} />
-                  <YAxis fontSize={12} />
-                  <Tooltip formatter={(val) => formatINR(Number(val))} />
-                  <Bar dataKey="netProfit" name="Net Profit" fill="#10b981" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* 4. Product-wise Profit */}
-        <Card>
-          <CardHeader>
-            <CardTitle>4. SKU / Product-wise Profit</CardTitle>
-          </CardHeader>
-          <CardContent className="h-60 sm:h-72 min-w-0">
-            {pnl.productBreakdown.length === 0 ? (
-              <NoChartData />
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={pnl.productBreakdown.slice(0, 8)} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis type="number" fontSize={12} />
-                  <YAxis dataKey="sku" type="category" width={100} fontSize={11} />
-                  <Tooltip formatter={(val) => formatINR(Number(val))} />
-                  <Bar
-                    dataKey="contributionProfit"
-                    name="Profit"
-                    fill="#2563eb"
-                    radius={[0, 4, 4, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* 5. Returns vs Delivered Orders */}
-        <Card>
-          <CardHeader>
-            <CardTitle>5. Returns vs Delivered Orders</CardTitle>
-          </CardHeader>
-          <CardContent className="h-60 sm:h-72 min-w-0">
-            {monthlySeries.length === 0 ? (
-              <NoChartData />
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={monthlySeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="month" fontSize={12} />
-                  <YAxis fontSize={12} />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="delivered" name="Delivered" fill="#10b981" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="returns" name="Cust. Returns" fill="#ef4444" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* 6. RTO Trends */}
-        <Card>
-          <CardHeader>
-            <CardTitle>6. Monthly RTO Trends</CardTitle>
-          </CardHeader>
-          <CardContent className="h-60 sm:h-72 min-w-0">
-            {monthlySeries.length === 0 ? (
-              <NoChartData />
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={monthlySeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="month" fontSize={12} />
-                  <YAxis fontSize={12} />
-                  <Tooltip />
-                  <Line
-                    type="monotone"
-                    dataKey="rto"
-                    name="RTO Orders"
-                    stroke="#f59e0b"
-                    strokeWidth={2.5}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* 7. Monthly Expenses */}
-        <Card>
-          <CardHeader>
-            <CardTitle>7. Monthly Fees & Operating Expenses</CardTitle>
-          </CardHeader>
-          <CardContent className="h-60 sm:h-72 min-w-0">
-            {monthlySeries.length === 0 ? (
-              <NoChartData />
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={monthlySeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="month" fontSize={12} />
-                  <YAxis fontSize={12} />
-                  <Tooltip formatter={(val) => formatINR(Number(val))} />
-                  <Line
-                    type="monotone"
-                    dataKey="expenses"
-                    name="Total Expenses"
-                    stroke="#ef4444"
-                    strokeWidth={2.5}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* 8. Inventory Valuation */}
-        <Card>
-          <CardHeader>
-            <CardTitle>8. Inventory Valuation by SKU</CardTitle>
-          </CardHeader>
-          <CardContent className="h-60 sm:h-72 min-w-0">
-            {inventoryValuationChart.length === 0 ? (
-              <NoChartData />
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={inventoryValuationChart}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="sku" fontSize={11} />
-                  <YAxis fontSize={12} />
-                  <Tooltip formatter={(val) => formatINR(Number(val))} />
-                  <Legend />
-                  <Bar
-                    dataKey="sellable"
-                    name="Sellable Value"
-                    fill="#10b981"
-                    radius={[4, 4, 0, 0]}
-                  />
-                  <Bar
-                    dataKey="damaged"
-                    name="Damaged Value"
-                    fill="#ef4444"
-                    radius={[4, 4, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
       </div>
 
-      {/* Operational Widgets Row */}
+      {/* Marketplace Summary + Recent Orders */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Recent Orders */}
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
+          <CardHeader className="flex flex-row items-center justify-between pb-3">
+            <CardTitle>By Marketplace</CardTitle>
+            <Link
+              href="/profit-loss/marketplace-wise"
+              className="text-xs font-medium text-blue-600 hover:underline"
+            >
+              Details →
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {pnl.marketplaceBreakdown.map((m) => (
+              <div
+                key={m.marketplaceId}
+                className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/60 px-3.5 py-2.5 text-sm"
+              >
+                <div>
+                  <p className="font-semibold text-slate-900">{m.marketplaceName}</p>
+                  <p className="text-xs text-slate-500">
+                    {m.totalOrders} orders · Rev {formatINR(m.netSalesExclGst)}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p
+                    className={`font-bold ${
+                      m.netProfit >= 0 ? 'text-emerald-600' : 'text-red-600'
+                    }`}
+                  >
+                    {formatINR(m.netProfit)}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {formatPercent(m.profitMarginPct)} margin
+                  </p>
+                </div>
+              </div>
+            ))}
+            {pnl.marketplaceBreakdown.length === 0 && (
+              <p className="text-xs text-slate-500 py-4 text-center">
+                No marketplace orders in this date range.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-3">
             <CardTitle>Recent Orders</CardTitle>
             <Link href="/orders" className="text-xs font-medium text-blue-600 hover:underline">
               View All →
             </Link>
           </CardHeader>
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Order Ref</TableHead>
-                  <TableHead>Marketplace</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {recentOrders.map((o) => (
-                  <TableRow key={o.id}>
-                    <TableCell>
-                      <Link
-                        href={`/orders/${o.id}`}
-                        className="font-mono text-xs font-semibold text-blue-600 hover:underline"
-                      >
-                        {o.marketplace_order_id}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="text-xs">{o.marketplace_name}</TableCell>
-                    <TableCell className="text-xs">{formatDateIN(o.order_date)}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className="text-[11px]">
-                        {ORDER_STATUS_LABELS[o.order_status] || o.order_status}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {recentOrders.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-center py-6 text-xs text-slate-500">
-                      No orders in selected range.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-
-        {/* Recent Returns */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Recent Returns & RTO</CardTitle>
-            <Link href="/returns" className="text-xs font-medium text-blue-600 hover:underline">
-              View All →
-            </Link>
-          </CardHeader>
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Return #</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Inspection</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {recentReturns.map((r) => (
-                  <TableRow key={r.id}>
-                    <TableCell>
-                      <Link
-                        href={`/returns/${r.id}`}
-                        className="font-mono text-xs font-semibold text-blue-600 hover:underline"
-                      >
-                        {r.return_number}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {RETURN_TYPE_LABELS[r.return_type] || r.return_type}
-                    </TableCell>
-                    <TableCell className="text-xs">{formatDateIN(r.return_date)}</TableCell>
-                    <TableCell>
-                      <Badge variant={r.inspection_status === 'inspected' ? 'profit' : 'pending'}>
-                        {r.inspection_status}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {recentReturns.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-center py-6 text-xs text-slate-500">
-                      No returns in selected range.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Bottom 4 Actionable Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Pending Marketplace Claims</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            {pendingClaims.map((c) => (
-              <div key={c.id} className="flex justify-between border-b border-slate-100 pb-1.5">
-                <span className="font-mono">{c.claim_reference}</span>
-                <span className="font-semibold text-amber-600">{formatINR(c.claim_amount)}</span>
-              </div>
-            ))}
-            {pendingClaims.length === 0 && (
-              <p className="text-slate-500">No pending claims.</p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Low-Stock Products</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            {inventoryStats.lowStock.slice(0, 5).map((s) => (
-              <div
-                key={s.product_id}
-                className="flex justify-between border-b border-slate-100 pb-1.5"
+          <CardContent className="space-y-2.5">
+            {recentOrders.map((o) => (
+              <Link
+                key={o.id}
+                href={`/orders/${o.id}`}
+                className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/60 px-3.5 py-2.5 text-sm hover:border-blue-200 transition-colors"
               >
-                <span className="font-mono">{s.sku}</span>
-                <Badge variant="pending">{s.sellable_qty} left</Badge>
-              </div>
+                <div className="min-w-0">
+                  <p className="font-mono text-xs font-semibold text-blue-600 truncate">
+                    {o.marketplace_order_id}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {o.marketplace_name} · {formatDateIN(o.order_date)}
+                  </p>
+                </div>
+                <Badge variant="outline" className="text-[11px] shrink-0">
+                  {ORDER_STATUS_LABELS[o.order_status] || o.order_status}
+                </Badge>
+              </Link>
             ))}
-            {inventoryStats.lowStock.length === 0 && (
-              <p className="text-slate-500">All SKUs above minimum threshold.</p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Top Profitable SKUs</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            {topProfitableProducts.map((p) => (
-              <div
-                key={p.productId}
-                className="flex justify-between border-b border-slate-100 pb-1.5"
-              >
-                <span className="font-mono">{p.sku}</span>
-                <span className="font-semibold text-emerald-600">
-                  {formatINR(p.contributionProfit)}
-                </span>
-              </div>
-            ))}
-            {topProfitableProducts.length === 0 && (
-              <p className="text-slate-500">No profitable sales yet.</p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Loss-Making SKUs</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            {lossProducts.map((p) => (
-              <div
-                key={p.productId}
-                className="flex justify-between border-b border-slate-100 pb-1.5"
-              >
-                <span className="font-mono">{p.sku}</span>
-                <span className="font-semibold text-red-600">
-                  {formatINR(p.contributionProfit)}
-                </span>
-              </div>
-            ))}
-            {lossProducts.length === 0 && (
-              <p className="text-slate-500">No loss-making SKUs in this period.</p>
+            {recentOrders.length === 0 && (
+              <p className="text-xs text-slate-500 py-4 text-center">
+                No orders yet in this period.
+              </p>
             )}
           </CardContent>
         </Card>
       </div>
-    </div>
-  );
-}
-
-function NoChartData() {
-  return (
-    <div className="flex h-full items-center justify-center text-xs text-slate-400">
-      No transaction data available for this period yet.
     </div>
   );
 }
