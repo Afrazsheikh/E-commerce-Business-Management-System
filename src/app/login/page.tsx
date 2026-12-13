@@ -3,7 +3,15 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Store, ShieldCheck, Loader2 } from 'lucide-react';
+import {
+  Store,
+  ShieldCheck,
+  Loader2,
+  FileUp,
+  BellRing,
+  TrendingUp,
+  Boxes,
+} from 'lucide-react';
 import {
   requestPasswordResetAction,
   signInAction,
@@ -62,10 +70,10 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50">
-      <div className="lg:w-1/2 bg-slate-950 text-white p-8 lg:p-14 flex flex-col justify-between">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f4f7fb]">
+      <div className="lg:w-1/2 bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 text-white p-8 lg:p-14 flex flex-col justify-between">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-blue-600 flex items-center justify-center">
+          <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-600/30">
             <Store className="h-5 w-5 text-white" />
           </div>
           <div>
@@ -79,21 +87,40 @@ export default function LoginPage() {
             Know your <span className="text-emerald-400">actual net profit</span> across Meesho, Flipkart & Amazon.
           </h1>
           <p className="text-slate-300 text-sm leading-relaxed">
-            Built for Indian online sellers. Track SKU-level inventory movements, manual orders,
-            marketplace fees, GST input/output, customer returns, RTO, wrong returns, claims,
-            and bank settlements without double-counting.
+            Upload your daily shipping label PDFs, get 4-day location-wise delivery reminders,
+            track returns & reverse charges, and see your real profit after every cost.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-              <p className="text-xs font-semibold text-emerald-400 uppercase">Inventory Ledger</p>
-              <p className="text-xs text-slate-300 mt-1">
-                Sellable vs Damaged stock buckets with inspection gates before restoring stock.
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-xs">
+              <div className="flex items-center gap-2 text-sky-400 text-xs font-semibold uppercase">
+                <FileUp className="h-4 w-4" /> Label PDF Import
+              </div>
+              <p className="text-xs text-slate-300 mt-1.5">
+                Auto-extracts orders, SKUs, HSN & GST from Meesho PDFs with zero duplicates.
               </p>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-              <p className="text-xs font-semibold text-blue-400 uppercase">True P&L Engine</p>
-              <p className="text-xs text-slate-300 mt-1">
-                Historical cost snapshots, ITC-aware GST, and pending vs recovered claim separation.
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-xs">
+              <div className="flex items-center gap-2 text-amber-400 text-xs font-semibold uppercase">
+                <BellRing className="h-4 w-4" /> 4-Day Delivery Stack
+              </div>
+              <p className="text-xs text-slate-300 mt-1.5">
+                Location-wise reminders to mark Delivered, In Transit, RTO, or Customer Return.
+              </p>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-xs">
+              <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold uppercase">
+                <TrendingUp className="h-4 w-4" /> True Net Profit
+              </div>
+              <p className="text-xs text-slate-300 mt-1.5">
+                Includes COGS, packaging cost, marketplace fees, GST, and reverse shipping.
+              </p>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-xs">
+              <div className="flex items-center gap-2 text-indigo-400 text-xs font-semibold uppercase">
+                <Boxes className="h-4 w-4" /> Inventory Ledger
+              </div>
+              <p className="text-xs text-slate-300 mt-1.5">
+                Sellable vs Damaged buckets with inspection gates before restoring stock.
               </p>
             </div>
           </div>

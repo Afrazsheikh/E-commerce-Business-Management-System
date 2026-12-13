@@ -229,9 +229,11 @@ export function DeliveryCheckClient({
         <div className="space-y-5">
           {groupedByLocation.map(([location, entries]) => (
             <Card key={location} className="overflow-hidden">
-              <CardHeader className="bg-slate-50/90 border-b border-slate-200 py-3.5 px-4 flex flex-row items-center justify-between">
+              <CardHeader className="bg-gradient-to-r from-indigo-50/80 via-blue-50/70 to-slate-50 border-b border-slate-200/80 py-3.5 px-4 flex flex-row items-center justify-between">
                 <CardTitle className="flex items-center gap-2 text-sm sm:text-base">
-                  <MapPin className="h-4 w-4 text-blue-600 shrink-0" />
+                  <div className="h-7 w-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                    <MapPin className="h-4 w-4" />
+                  </div>
                   <span>{location}</span>
                 </CardTitle>
                 <Badge variant="sales">{entries.length} Order(s)</Badge>

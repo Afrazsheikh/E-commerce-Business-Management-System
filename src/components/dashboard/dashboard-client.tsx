@@ -23,6 +23,11 @@ import {
   ArrowRight,
   AlertTriangle,
   BellRing,
+  Plus,
+  ReceiptIndianRupee,
+  Store,
+  Calculator,
+  BarChart3,
 } from 'lucide-react';
 import { calculateProfitAndLoss } from '@/lib/accounting/engine';
 import {
@@ -39,6 +44,14 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+
+function getMarketplaceAccent(name: string) {
+  const lower = name.toLowerCase();
+  if (lower.includes('meesho')) return 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200';
+  if (lower.includes('flipkart')) return 'bg-sky-50 text-sky-700 border-sky-200';
+  if (lower.includes('amazon')) return 'bg-amber-50 text-amber-700 border-amber-200';
+  return 'bg-slate-100 text-slate-700 border-slate-200';
+}
 
 export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
   const [preset, setPreset] = useState<DatePreset>('this_month');
@@ -98,7 +111,6 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
     }).length;
   }, [dataset.orders]);
 
-  // Simple last-6-months Revenue vs Net Profit chart
   const monthlySeries = useMemo(() => {
     const bucketKeys = new Set<string>();
     for (const o of dataset.orders) {
@@ -137,20 +149,20 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
 
   return (
     <div className="space-y-5">
-      {/* Simple Header & Filters */}
+      {/* Header & Filters */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Revenue & Profit Overview
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+            <span>Revenue & Profit Overview</span>
           </h1>
           <p className="text-sm text-slate-500">
-            Simple summary of your sales, expenses, and actual net profit ({start} to {end})
+            Clear view of your sales, expenses, and actual net profit ({start} to {end})
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
           <Select value={preset} onValueChange={(v) => setPreset(v as DatePreset)}>
-            <SelectTrigger className="w-full sm:w-40 bg-white">
+            <SelectTrigger className="w-full sm:w-40 bg-white rounded-xl">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -183,7 +195,7 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
           )}
 
           <Select value={mpFilter} onValueChange={setMpFilter}>
-            <SelectTrigger className="w-full sm:w-44 bg-white">
+            <SelectTrigger className="w-full sm:w-44 bg-white rounded-xl">
               <SelectValue placeholder="All Marketplaces" />
             </SelectTrigger>
             <SelectContent>
@@ -196,6 +208,81 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
             </SelectContent>
           </Select>
         </div>
+      </div>
+
+      {/* Hero Summary + Quick Actions */}
+      <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 p-4 sm:p-5 text-white shadow-md">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-1">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-indigo-200">
+              {isProfit ? 'Net Profit Status' : 'Net Loss Alert'}
+            </span>
+            <div className="flex flex-wrap items-baseline gap-3">
+              <p
+                className={`text-2xl sm:text-3xl font-bold tabular-nums ${
+                  isProfit ? 'text-emerald-400' : 'text-rose-400'
+                }`}
+              >
+                {formatINR(pnl.operatingNetProfit)}
+              </p>
+              <span className="text-xs sm:text-sm text-slate-300">
+                on {formatINR(pnl.netSalesExclGst)} revenue ({formatPercent(pnl.profitMarginPct)} margin)
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="primary" size="sm">
+              <Link href="/orders/import-labels">
+                <FileUp className="h-4 w-4" />
+                Upload Label PDF
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              className="bg-white/10 text-white hover:bg-white/20 border border-white/15"
+            >
+              <Link href="/orders/new">
+                <Plus className="h-4 w-4" />
+                Manual Order
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              className="bg-white/10 text-white hover:bg-white/20 border border-white/15"
+            >
+              <Link href="/expenses">
+                <ReceiptIndianRupee className="h-4 w-4" />
+                Add Expense
+              </Link>
+            </Button>
+          </div>
+        </div>
+
+        {(dueDeliveryCheckCount > 0 || lowStockCount > 0) && (
+          <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap gap-2">
+            {dueDeliveryCheckCount > 0 && (
+              <Link
+                href="/delivery-check"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-200 bg-amber-500/20 border border-amber-400/30 rounded-full px-3 py-1 hover:bg-amber-500/30 transition-colors"
+              >
+                <BellRing className="h-3.5 w-3.5 text-amber-300" />
+                {dueDeliveryCheckCount} order(s) need 4-day delivery check →
+              </Link>
+            )}
+            {lowStockCount > 0 && (
+              <Link
+                href="/inventory"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-200 bg-rose-500/20 border border-rose-400/30 rounded-full px-3 py-1 hover:bg-rose-500/30 transition-colors"
+              >
+                <AlertTriangle className="h-3.5 w-3.5 text-rose-300" />
+                {lowStockCount} SKU(s) low on stock
+              </Link>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 4 Essential KPI Cards */}
@@ -231,99 +318,73 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
           title="Orders"
           value={String(pnl.totalOrders)}
           subtitle={`${pnl.deliveredOrders} Delivered · ${pnl.customerReturnCount + pnl.rtoOrderCount} Ret/RTO`}
-          tone="default"
+          tone="pending"
           icon={<ShoppingCart className="h-4 w-4" />}
         />
-      </div>
-
-      {/* Quick Action Strip for Daily Use */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant="primary" size="sm">
-            <Link href="/orders/import-labels">
-              <FileUp className="h-4 w-4" />
-              Upload Daily Label PDF
-            </Link>
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/orders/new">+ Manual Order</Link>
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/expenses">+ Add Expense</Link>
-          </Button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {dueDeliveryCheckCount > 0 && (
-            <Link
-              href="/delivery-check"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-full px-3 py-1 hover:bg-blue-100"
-            >
-              <BellRing className="h-3.5 w-3.5" />
-              {dueDeliveryCheckCount} order(s) need 4-day delivery check →
-            </Link>
-          )}
-          {lowStockCount > 0 && (
-            <Link
-              href="/inventory"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1 hover:bg-amber-100"
-            >
-              <AlertTriangle className="h-3.5 w-3.5" />
-              {lowStockCount} SKU(s) low on stock
-            </Link>
-          )}
-        </div>
       </div>
 
       {/* Simple Profit & Loss Breakdown + Monthly Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
         <Card className="lg:col-span-2">
           <CardHeader className="flex flex-row items-center justify-between pb-3">
-            <CardTitle>How Your Profit Adds Up</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <div className="h-7 w-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <Calculator className="h-4 w-4" />
+              </div>
+              <span>How Your Profit Adds Up</span>
+            </CardTitle>
             <Link
               href="/profit-loss"
-              className="text-xs font-medium text-blue-600 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-semibold text-indigo-600 hover:underline inline-flex items-center gap-1"
             >
               Full P&L <ArrowRight className="h-3 w-3" />
             </Link>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-600">Net Revenue (Sales - Returns)</span>
-              <span className="font-semibold text-blue-600">
+            <div className="flex items-center justify-between rounded-xl bg-indigo-50/50 px-3 py-2">
+              <span className="text-slate-700 font-medium">Net Revenue (Sales - Returns)</span>
+              <span className="font-bold text-indigo-600 tabular-nums">
                 {formatINR(pnl.netSalesExclGst)}
               </span>
             </div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between px-3">
               <span className="text-slate-600">Less: Product Cost (COGS)</span>
-              <span className="font-medium text-slate-800">-{formatINR(pnl.netCogs)}</span>
+              <span className="font-medium text-slate-800 tabular-nums">-{formatINR(pnl.netCogs)}</span>
             </div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between px-3">
               <span className="text-slate-600">Less: Marketplace Fees</span>
-              <span className="font-medium text-red-600">
+              <span className="font-medium text-rose-600 tabular-nums">
                 -{formatINR(marketplaceFeesTotal)}
               </span>
             </div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between px-3">
               <span className="text-slate-600">Less: Business Expenses</span>
-              <span className="font-medium text-red-600">
+              <span className="font-medium text-rose-600 tabular-nums">
                 -{formatINR(pnl.totalOperatingExpenses - pnl.returnAndRtoExpenses)}
               </span>
             </div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between px-3">
               <span className="text-slate-600">Less: Return, RTO & Damage Losses</span>
-              <span className="font-medium text-red-600">
+              <span className="font-medium text-rose-600 tabular-nums">
                 {returnAndLossTotal >= 0
                   ? `-${formatINR(returnAndLossTotal)}`
                   : `+${formatINR(Math.abs(returnAndLossTotal))}`}
               </span>
             </div>
-            <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-base">
+            <div
+              className={`flex items-center justify-between rounded-xl px-3.5 py-3 text-base border ${
+                isProfit
+                  ? 'bg-emerald-50/70 border-emerald-200/80'
+                  : 'bg-rose-50/70 border-rose-200/80'
+              }`}
+            >
               <span className="font-bold text-slate-900">
                 {isProfit ? 'Actual Net Profit' : 'Actual Net Loss'}
               </span>
               <span
-                className={`font-bold ${isProfit ? 'text-emerald-600' : 'text-red-600'}`}
+                className={`font-bold tabular-nums ${
+                  isProfit ? 'text-emerald-700' : 'text-rose-700'
+                }`}
               >
                 {formatINR(pnl.operatingNetProfit)}
               </span>
@@ -333,23 +394,35 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
 
         <Card className="lg:col-span-3">
           <CardHeader>
-            <CardTitle>Monthly Revenue vs Net Profit</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <div className="h-7 w-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                <BarChart3 className="h-4 w-4" />
+              </div>
+              <span>Monthly Revenue vs Net Profit</span>
+            </CardTitle>
           </CardHeader>
           <CardContent className="h-60 sm:h-64 min-w-0">
             {monthlySeries.length === 0 ? (
               <div className="flex h-full items-center justify-center text-xs text-slate-400">
-                Add orders or upload a label PDF to see your monthly Revenue vs Profit trend.
+                Upload a label PDF or add orders to see your monthly Revenue vs Profit trend.
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthlySeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="month" fontSize={12} />
-                  <YAxis fontSize={12} />
-                  <Tooltip formatter={(val) => formatINR(Number(val))} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                  <XAxis dataKey="month" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis fontSize={12} tickLine={false} axisLine={false} />
+                  <Tooltip
+                    formatter={(val) => formatINR(Number(val))}
+                    contentStyle={{
+                      borderRadius: '12px',
+                      border: '1px solid #e2e8f0',
+                      boxShadow: '0 4px 12px rgba(15,23,42,0.08)',
+                    }}
+                  />
                   <Legend />
-                  <Bar dataKey="revenue" name="Revenue" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="profit" name="Net Profit" fill="#10b981" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="revenue" name="Revenue" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="profit" name="Net Profit" fill="#10b981" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             )}
@@ -361,10 +434,15 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-3">
-            <CardTitle>By Marketplace</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <div className="h-7 w-7 rounded-lg bg-fuchsia-50 text-fuchsia-600 flex items-center justify-center">
+                <Store className="h-4 w-4" />
+              </div>
+              <span>By Marketplace</span>
+            </CardTitle>
             <Link
               href="/profit-loss/marketplace-wise"
-              className="text-xs font-medium text-blue-600 hover:underline"
+              className="text-xs font-semibold text-indigo-600 hover:underline"
             >
               Details →
             </Link>
@@ -373,18 +451,24 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
             {pnl.marketplaceBreakdown.map((m) => (
               <div
                 key={m.marketplaceId}
-                className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/60 px-3.5 py-2.5 text-sm"
+                className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-3 text-sm hover:border-slate-200 transition-colors"
               >
-                <div>
-                  <p className="font-semibold text-slate-900">{m.marketplaceName}</p>
-                  <p className="text-xs text-slate-500">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-bold shrink-0 ${getMarketplaceAccent(
+                      m.marketplaceName
+                    )}`}
+                  >
+                    {m.marketplaceName}
+                  </span>
+                  <p className="text-xs text-slate-500 truncate">
                     {m.totalOrders} orders · Rev {formatINR(m.netSalesExclGst)}
                   </p>
                 </div>
-                <div className="text-right">
+                <div className="text-right shrink-0 ml-2">
                   <p
-                    className={`font-bold ${
-                      m.netProfit >= 0 ? 'text-emerald-600' : 'text-red-600'
+                    className={`font-bold tabular-nums ${
+                      m.netProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'
                     }`}
                   >
                     {formatINR(m.netProfit)}
@@ -405,8 +489,13 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-3">
-            <CardTitle>Recent Orders</CardTitle>
-            <Link href="/orders" className="text-xs font-medium text-blue-600 hover:underline">
+            <CardTitle className="flex items-center gap-2">
+              <div className="h-7 w-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
+                <ShoppingCart className="h-4 w-4" />
+              </div>
+              <span>Recent Orders</span>
+            </CardTitle>
+            <Link href="/orders" className="text-xs font-semibold text-indigo-600 hover:underline">
               View All →
             </Link>
           </CardHeader>
@@ -415,13 +504,14 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
               <Link
                 key={o.id}
                 href={`/orders/${o.id}`}
-                className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/60 px-3.5 py-2.5 text-sm hover:border-blue-200 transition-colors"
+                className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-3 text-sm hover:border-indigo-200 hover:bg-indigo-50/30 transition-colors"
               >
                 <div className="min-w-0">
-                  <p className="font-mono text-xs font-semibold text-blue-600 truncate">
+                  <p className="font-mono text-xs font-semibold text-indigo-600 truncate">
                     {o.marketplace_order_id}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {o.customer_name ? `${o.customer_name} · ` : ''}
                     {o.marketplace_name} · {formatDateIN(o.order_date)}
                   </p>
                 </div>
