@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { Plus } from 'lucide-react';
+import { FileUp, Plus } from 'lucide-react';
 import { requireAuthenticatedUser } from '@/lib/auth/session';
 import { findAllClean } from '@/lib/mongodb/client';
 import { Button } from '@/components/ui/button';
@@ -31,12 +31,20 @@ export default async function OrdersPage() {
             Manage Meesho, Flipkart & Amazon orders with cost snapshots, GST splits, and custom fee overrides.
           </p>
         </div>
-        <Button asChild variant="primary">
-          <Link href="/orders/new">
-            <Plus className="h-4 w-4" />
-            New Manual Order
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href="/orders/import-labels">
+              <FileUp className="h-4 w-4" />
+              Upload Label PDF
+            </Link>
+          </Button>
+          <Button asChild variant="primary">
+            <Link href="/orders/new">
+              <Plus className="h-4 w-4" />
+              New Manual Order
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <OrdersClient orders={orders} orderItems={orderItems} marketplaces={marketplaces} />
