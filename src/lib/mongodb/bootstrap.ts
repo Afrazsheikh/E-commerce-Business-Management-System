@@ -1,7 +1,7 @@
 import type { Db } from 'mongodb';
-import { computeInventoryFromMovements } from '@/lib/accounting/engine';
+import { round2 } from '@/lib/accounting/gst';
 import { findAllClean } from './client';
-import type { InventoryMovement, InventorySummary, Product } from '@/types/database';
+import type { InventorySummary, Product } from '@/types/database';
 
 export async function bootstrapUserDefaults(
   db: Db,
@@ -123,20 +123,91 @@ export async function getInventoryStockSummaries(
   productIds?: string[]
 ): Promise<InventorySummary[]> {
   const productFilter: Record<string, unknown> = { owner_id: ownerId };
-  const movementFilter: Record<string, unknown> = { owner_id: ownerId };
+  const matchFilter: Record<string, unknown> = { owner_id: ownerId };
 
   if (productIds && productIds.length > 0) {
     productFilter.id = { $in: productIds };
-    movementFilter.product_id = { $in: productIds };
+    matchFilter.product_id = { $in: productIds };
   }
 
-  const [products, movements] = await Promise.all([
+  interface AggRow {
+    _id: string;
+    sellableQty: number;
+    damagedQty: number;
+    reservedQty: number;
+    missingQty: number;
+    wrongItemQty: number;
+    posQtySum: number;
+    posCostSum: number;
+  }
+
+  const [products, aggRows] = await Promise.all([
     findAllClean<Product>(db, 'products', productFilter, { sku: 1 }),
-    findAllClean<InventoryMovement>(db, 'inventory_movements', movementFilter),
+    db
+      .collection('inventory_movements')
+      .aggregate<AggRow>([
+        { $match: matchFilter },
+        {
+          $group: {
+            _id: '$product_id',
+            sellableQty: {
+              $sum: { $cond: [{ $eq: ['$bucket', 'sellable'] }, '$quantity_delta', 0] },
+            },
+            damagedQty: {
+              $sum: { $cond: [{ $eq: ['$bucket', 'damaged'] }, '$quantity_delta', 0] },
+            },
+            reservedQty: {
+              $sum: { $cond: [{ $eq: ['$bucket', 'reserved'] }, '$quantity_delta', 0] },
+            },
+            missingQty: {
+              $sum: { $cond: [{ $eq: ['$bucket', 'missing'] }, '$quantity_delta', 0] },
+            },
+            wrongItemQty: {
+              $sum: { $cond: [{ $eq: ['$bucket', 'wrong_item'] }, '$quantity_delta', 0] },
+            },
+            posQtySum: {
+              $sum: {
+                $cond: [
+                  { $and: [{ $eq: ['$bucket', 'sellable'] }, { $gt: ['$quantity_delta', 0] }] },
+                  '$quantity_delta',
+                  0,
+                ],
+              },
+            },
+            posCostSum: {
+              $sum: {
+                $cond: [
+                  { $and: [{ $eq: ['$bucket', 'sellable'] }, { $gt: ['$quantity_delta', 0] }] },
+                  '$total_cost',
+                  0,
+                ],
+              },
+            },
+          },
+        },
+      ])
+      .toArray(),
   ]);
 
+  const aggMap = new Map(aggRows.map((r) => [r._id, r]));
+
   return products.map((p) => {
-    const ledger = computeInventoryFromMovements(p, movements);
+    const agg = aggMap.get(p.id);
+    const sellableQty = agg?.sellableQty ?? 0;
+    const damagedQty = agg?.damagedQty ?? 0;
+    const reservedQty = agg?.reservedQty ?? 0;
+    const missingQty = agg?.missingQty ?? 0;
+    const wrongItemQty = agg?.wrongItemQty ?? 0;
+    const posQtySum = agg?.posQtySum ?? 0;
+    const posCostSum = agg?.posCostSum ?? 0;
+
+    const availableQty = sellableQty - reservedQty;
+    const averageCost =
+      posQtySum > 0
+        ? round2(posCostSum / posQtySum)
+        : round2(Number(p.purchase_cost || 0));
+    const valuationUnitCost = round2(Number(p.purchase_cost || averageCost));
+
     return {
       owner_id: ownerId,
       product_id: p.id,
@@ -147,15 +218,15 @@ export async function getInventoryStockSummaries(
       selling_price: p.selling_price,
       minimum_stock_alert: p.minimum_stock_alert,
       product_status: p.status,
-      sellable_qty: ledger.sellableQty,
-      damaged_qty: ledger.damagedQty,
-      reserved_qty: ledger.reservedQty,
-      missing_qty: ledger.missingQty,
-      wrong_item_qty: ledger.wrongItemQty,
-      available_qty: ledger.availableQty,
-      average_cost: ledger.averageCost,
-      sellable_value: ledger.sellableValue,
-      damaged_value: ledger.damagedValue,
+      sellable_qty: sellableQty,
+      damaged_qty: damagedQty,
+      reserved_qty: reservedQty,
+      missing_qty: missingQty,
+      wrong_item_qty: wrongItemQty,
+      available_qty: availableQty,
+      average_cost: averageCost,
+      sellable_value: round2(sellableQty * valuationUnitCost),
+      damaged_value: round2(damagedQty * valuationUnitCost),
     };
   });
 }

@@ -36,12 +36,12 @@ export async function getDb(): Promise<Db> {
   const db = client.db(dbName);
 
   if (!globalThis.__mongoIndexesInitialized) {
+    // Run index verification in background on cold start so page loads never wait on 26 createIndex calls
     globalThis.__mongoIndexesInitialized = ensureMongoIndexes(db).catch((err) => {
       globalThis.__mongoIndexesInitialized = undefined;
       console.error('Failed to ensure MongoDB indexes:', err);
     });
   }
-  await globalThis.__mongoIndexesInitialized;
 
   return db;
 }

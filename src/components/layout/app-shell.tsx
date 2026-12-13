@@ -53,6 +53,8 @@ export function AppShell({ profile, userEmail, children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [navState, setNavState] = useState<{ from: string; to: string } | null>(null);
+  const navigatingTo = navState && navState.from === pathname ? navState.to : null;
 
   async function handleLogout() {
     await signOutAction();
@@ -89,16 +91,23 @@ export function AppShell({ profile, userEmail, children }: AppShellProps) {
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
+          const isTarget = navigatingTo === item.href;
           const active =
-            pathname === item.href ||
-            (item.href !== '/dashboard' &&
-              !(item.href === '/orders' && pathname.startsWith('/orders/import-labels')) &&
-              pathname.startsWith(item.href + '/'));
+            isTarget ||
+            (!navigatingTo &&
+              (pathname === item.href ||
+                (item.href !== '/dashboard' &&
+                  !(item.href === '/orders' && pathname.startsWith('/orders/import-labels')) &&
+                  pathname.startsWith(item.href + '/'))));
           return (
             <Link
               key={item.href}
               href={item.href}
-              onClick={() => setMobileOpen(false)}
+              prefetch={true}
+              onClick={() => {
+                setMobileOpen(false);
+                if (pathname !== item.href) setNavState({ from: pathname, to: item.href });
+              }}
               className={cn(
                 'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
                 active
@@ -106,7 +115,7 @@ export function AppShell({ profile, userEmail, children }: AppShellProps) {
                   : 'text-slate-300 hover:bg-slate-900 hover:text-white'
               )}
             >
-              <Icon className="h-4 w-4 shrink-0" />
+              <Icon className={cn('h-4 w-4 shrink-0', isTarget && 'animate-pulse')} />
               <span>{item.label}</span>
             </Link>
           );
@@ -134,6 +143,11 @@ export function AppShell({ profile, userEmail, children }: AppShellProps) {
 
   return (
     <div className="flex min-h-screen bg-slate-50">
+      {navigatingTo && (
+        <div className="fixed top-0 inset-x-0 z-50 h-0.5 bg-blue-100 overflow-hidden no-print">
+          <div className="h-full w-1/2 bg-blue-600 animate-pulse" />
+        </div>
+      )}
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block lg:w-64 lg:shrink-0 no-print">
         <div className="fixed inset-y-0 left-0 w-64">{sidebarContent}</div>
@@ -211,6 +225,10 @@ export function AppShell({ profile, userEmail, children }: AppShellProps) {
               <Link
                 key={tab.href}
                 href={tab.href}
+                prefetch={true}
+                onClick={() => {
+                  if (pathname !== tab.href) setNavState({ from: pathname, to: tab.href });
+                }}
                 className={cn(
                   'flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors',
                   active ? 'text-blue-600' : 'text-slate-500 hover:text-slate-900'

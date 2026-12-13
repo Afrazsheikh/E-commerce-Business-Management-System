@@ -32,9 +32,13 @@ export interface FullBusinessDataset {
   settlements: Settlement[];
 }
 
-export async function loadBusinessDataset(): Promise<FullBusinessDataset | null> {
+export async function loadBusinessDataset(options?: {
+  includePurchases?: boolean;
+}): Promise<FullBusinessDataset | null> {
   const { db, user } = await requireAuthenticatedUser();
   if (!user) return null;
+
+  const includePurchases = options?.includePurchases ?? true;
 
   const [
     marketplaces,
@@ -56,15 +60,17 @@ export async function loadBusinessDataset(): Promise<FullBusinessDataset | null>
     findAllClean<InventoryMovement>(
       db,
       'inventory_movements',
-      { owner_id: user.id },
+      { owner_id: user.id, movement_type: 'stock_write_off' },
       { movement_date: -1 }
     ),
-    findAllClean<StockPurchase>(
-      db,
-      'stock_purchases',
-      { owner_id: user.id },
-      { purchase_date: -1 }
-    ),
+    includePurchases
+      ? findAllClean<StockPurchase>(
+          db,
+          'stock_purchases',
+          { owner_id: user.id },
+          { purchase_date: -1 }
+        )
+      : Promise.resolve([] as StockPurchase[]),
     findAllClean<Order>(
       db,
       'orders',
