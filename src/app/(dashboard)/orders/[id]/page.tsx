@@ -68,6 +68,39 @@ export default async function OrderDetailPage({
 
       <Card>
         <CardHeader>
+          <CardTitle>Customer, Shipping Location & Courier Details</CardTitle>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+          <div>
+            <p className="text-xs font-semibold uppercase text-slate-400">Customer</p>
+            <p className="font-medium text-slate-900 mt-0.5">{ord.customer_name || '—'}</p>
+            {ord.payment_mode && ord.payment_mode !== 'UNKNOWN' && (
+              <Badge variant="outline" className="mt-1 text-[11px]">{ord.payment_mode}</Badge>
+            )}
+          </div>
+          <div className="sm:col-span-2">
+            <p className="text-xs font-semibold uppercase text-slate-400">Delivery Location</p>
+            <p className="text-slate-700 mt-0.5">
+              {ord.shipping_address ||
+                [ord.shipping_city, ord.shipping_state, ord.shipping_pincode]
+                  .filter(Boolean)
+                  .join(', ') ||
+                '—'}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase text-slate-400">Courier / AWB / Invoice</p>
+            <p className="font-medium text-slate-900 mt-0.5">{ord.courier || '—'}</p>
+            <p className="font-mono text-xs text-slate-500">
+              {ord.awb || ord.customer_reference || 'No AWB'}
+              {ord.invoice_number ? ` · Inv: ${ord.invoice_number}` : ''}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Order Items, Cost Snapshots & Fee Ledger</CardTitle>
         </CardHeader>
         <CardContent className="p-0">

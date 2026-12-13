@@ -235,9 +235,17 @@ export interface Order {
   order_status: OrderStatus;
   customer_name: string;
   customer_reference: string;
+  shipping_address?: string;
+  shipping_city?: string;
   shipping_state: string;
   shipping_state_code: string;
   shipping_pincode: string;
+  courier?: string;
+  awb?: string;
+  invoice_number?: string;
+  payment_mode?: string;
+  last_delivery_check_at?: string | null;
+  next_reminder_date?: string | null;
   is_interstate: boolean;
   warehouse_id: string;
   settlement_status: 'unsettled' | 'partially_settled' | 'settled';

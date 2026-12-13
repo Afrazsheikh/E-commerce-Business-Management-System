@@ -43,6 +43,8 @@ interface NewProductDraft {
   key: string;
   sku: string;
   product_name: string;
+  hsn_code: string;
+  variant_label: string;
   purchase_cost: string;
   packaging_cost: string;
   selling_price: string;
@@ -174,14 +176,24 @@ export function ImportLabelsClient({
           newSkuKey = fallbackSku;
 
           if (!drafts[newSkuKey]) {
+            const variantParts = [item.size, item.color].filter(Boolean).join(' / ');
             drafts[newSkuKey] = {
               key: newSkuKey,
               sku: fallbackSku,
-              product_name: item.skuRaw ? item.skuRaw : `Product ${fallbackSku}`,
+              product_name:
+                item.productName && item.productName !== item.skuRaw
+                  ? item.productName
+                  : item.skuRaw
+                    ? item.skuRaw
+                    : `Product ${fallbackSku}`,
+              hsn_code: item.hsnCode || '',
+              variant_label: variantParts,
               purchase_cost: '0',
               packaging_cost: '0',
-              selling_price: String(item.sellingPrice && item.sellingPrice > 0 ? item.sellingPrice : 0),
-              gst_rate: '5',
+              selling_price: String(
+                item.sellingPrice && item.sellingPrice > 0 ? item.sellingPrice : 0
+              ),
+              gst_rate: String(item.gstRate ?? 5),
             };
           }
         }
@@ -263,6 +275,8 @@ export function ImportLabelsClient({
     const newProductsPayload = activeNewSkus.map(({ draft }) => ({
       sku: draft.sku.trim().toUpperCase(),
       product_name: draft.product_name.trim() || draft.sku,
+      hsn_code: draft.hsn_code.trim(),
+      variant_label: draft.variant_label.trim(),
       purchase_cost: Number(draft.purchase_cost || 0),
       packaging_cost: Number(draft.packaging_cost || 0),
       selling_price: Number(draft.selling_price || 0),
@@ -287,12 +301,16 @@ export function ImportLabelsClient({
             r.resolvedPrice > 0
               ? r.resolvedPrice
               : Number(draft?.selling_price || 0),
+          discount: r.discount || 0,
           customer_name: r.customerName,
+          shipping_address: r.shippingAddress,
+          shipping_city: r.shippingCity,
           shipping_state: r.shippingState,
           shipping_state_code: r.shippingStateCode,
           shipping_pincode: r.shippingPincode,
           courier: r.courier,
           awb: r.awb,
+          invoice_number: r.invoiceNumber,
           payment_mode: r.paymentMode,
         };
       }),
@@ -515,6 +533,14 @@ export function ImportLabelsClient({
                         <Input
                           value={draft.product_name}
                           onChange={(e) => updateNewDraft(key, { product_name: e.target.value })}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label>HSN Code</Label>
+                        <Input
+                          placeholder="e.g. 843290"
+                          value={draft.hsn_code}
+                          onChange={(e) => updateNewDraft(key, { hsn_code: e.target.value })}
                         />
                       </div>
                       <div className="space-y-1">

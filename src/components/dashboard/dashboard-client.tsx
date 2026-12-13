@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { differenceInCalendarDays, parseISO } from 'date-fns';
 import {
   BarChart,
   Bar,
@@ -21,6 +22,7 @@ import {
   FileUp,
   ArrowRight,
   AlertTriangle,
+  BellRing,
 } from 'lucide-react';
 import { calculateProfitAndLoss } from '@/lib/accounting/engine';
 import {
@@ -81,6 +83,20 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
       ).length,
     [dataset.inventorySummary]
   );
+
+  const dueDeliveryCheckCount = useMemo(() => {
+    const now = new Date();
+    const todayStr = now.toISOString().slice(0, 10);
+    return dataset.orders.filter((o) => {
+      if (!['new', 'confirmed', 'packed', 'shipped'].includes(o.order_status)) return false;
+      if (o.next_reminder_date && o.next_reminder_date > todayStr) return false;
+      try {
+        return differenceInCalendarDays(now, parseISO(o.order_date)) >= 4;
+      } catch {
+        return false;
+      }
+    }).length;
+  }, [dataset.orders]);
 
   // Simple last-6-months Revenue vs Net Profit chart
   const monthlySeries = useMemo(() => {
@@ -237,15 +253,26 @@ export function DashboardClient({ dataset }: { dataset: FullBusinessDataset }) {
           </Button>
         </div>
 
-        {lowStockCount > 0 && (
-          <Link
-            href="/inventory"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1 hover:bg-amber-100"
-          >
-            <AlertTriangle className="h-3.5 w-3.5" />
-            {lowStockCount} SKU(s) low on stock
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {dueDeliveryCheckCount > 0 && (
+            <Link
+              href="/delivery-check"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-full px-3 py-1 hover:bg-blue-100"
+            >
+              <BellRing className="h-3.5 w-3.5" />
+              {dueDeliveryCheckCount} order(s) need 4-day delivery check →
+            </Link>
+          )}
+          {lowStockCount > 0 && (
+            <Link
+              href="/inventory"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1 hover:bg-amber-100"
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+              {lowStockCount} SKU(s) low on stock
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Simple Profit & Loss Breakdown + Monthly Chart */}

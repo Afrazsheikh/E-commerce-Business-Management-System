@@ -2,43 +2,91 @@ import { describe, expect, it } from 'vitest';
 import { parseLabelPages } from './parser';
 
 describe('Daily Shipping Label PDF Text Parser', () => {
-  it('extracts Meesho label fields (Sub Order No, SKU, Qty, State, Pincode, Courier, COD)', () => {
-    const meeshoPage = `
-      Customer Address
-      Priya Verma
-      Flat 402, MG Road, Pune
-      Maharashtra - 411001
-      Cash on Delivery
-      Valmo
-      AWB: VLM9988776655
-      Sub Order No: 549201938471_1
-      Order Date: 13/12/2026
-      Product Details
-      SKU Size Qty Color Order No.
-      TSHIRT-BLK-M M 2 Black 549201938471_1
-      Total ₹998.00
+  it('parses the real Meesho Label + Tax Invoice OCR accurately (Chandigarh vs Seller Shimla)', () => {
+    const realMeeshoPage = `
+Customer Address
+Afraz
+infosys gate -1
+Rajiv Gandhi Chandigarh Technology Park,
+Kishangarh, Chandigarh, Chandigarh District,
+Chandigarh
+gate 1
+Chandigarh, Chandigarh, 160101
+If undelivered, return to:
+AgriMoto
+Silana 2 113, Silana, Silana 2 113
+-
+Shimla, Himachal Pradesh, 171202
+Prepaid: Do not collect cash
+Delhivery
+Pickup
+Destination Code
+Chandigarh_Raiprvl
+g_L
+(Chandigarh)
+Return Code
+171202,4128996
+1490844739752863
+Product Details
+SKU Size Qty Color Order No.
+ksbz8-BSjOz2DrBQ3s Free Size 1 Metallic 363614181511172480_1
+TAX INVOICE Original For Recipient
+BILL TO / SHIP TO
+Afraz - infosys gate -1, Rajiv Gandhi Chandigarh
+Technology Park, Kishangarh, Chandigarh, Chandigarh
+District, Chandigarh , gate 1, Chandigarh, Chandigarh,
+160101, Place of Supply: chandigarh
+Sold by : Mohammad abdul rehmaan
+AgriMoto, Silana 2 113 Silana, Shimla, Himachal Pradesh, 171202
+GSTIN - 02GDCPR0553J1ZN
+Purchase Order No.
+363614181511172480
+Invoice No.
+ksbz8271310
+Order Date
+13.12.2026
+Invoice Date
+13.12.2026
+Description HSN Qty Gross Amount Discount Taxable Value Taxes Total
+Gear Head 26 mm 9 Teeth
+for Brush Cutter GX35 / 139F
+/ 4 Stroke & 2 Stroke
+Compatible - Free Size
+843290 1 Rs.423.03 Rs.30.00 Rs.333.08 IGST @18.0% Rs.59.95 Rs.393.03
+Other Charges 843290 NA Rs.0.00 Rs.0 Rs.0.00 IGST @18.0% Rs.0.00 Rs.0.00
+Total Rs.59.95 Rs.393.03
     `;
 
-    const parsed = parseLabelPages([meeshoPage], {
+    const parsed = parseLabelPages([realMeeshoPage], {
       marketplaceSlug: 'meesho',
-      knownSkus: ['TSHIRT-BLK-M', 'TSHIRT-BLK-L'],
+      knownSkus: [],
     });
 
     expect(parsed).toHaveLength(1);
-    expect(parsed[0].marketplaceOrderId).toBe('549201938471_1');
-    expect(parsed[0].skuRaw).toBe('TSHIRT-BLK-M');
-    expect(parsed[0].quantity).toBe(2);
-    expect(parsed[0].shippingState).toBe('Maharashtra');
-    expect(parsed[0].shippingStateCode).toBe('27');
-    expect(parsed[0].shippingPincode).toBe('411001');
-    expect(parsed[0].courier).toBe('Valmo');
-    expect(parsed[0].awb).toBe('VLM9988776655');
-    expect(parsed[0].paymentMode).toBe('COD');
-    expect(parsed[0].orderDate).toBe('2026-12-13');
-    expect(parsed[0].sellingPrice).toBe(998);
+    const o = parsed[0];
+    expect(o.marketplaceOrderId).toBe('363614181511172480_1');
+    expect(o.skuRaw).toBe('ksbz8-BSjOz2DrBQ3s');
+    expect(o.size).toBe('Free Size');
+    expect(o.color).toBe('Metallic');
+    expect(o.quantity).toBe(1);
+    expect(o.productName).toContain('Gear Head 26 mm 9 Teeth');
+    expect(o.hsnCode).toBe('843290');
+    expect(o.gstRate).toBe(18);
+    expect(o.grossAmount).toBe(423.03);
+    expect(o.discount).toBe(30);
+    expect(o.sellingPrice).toBe(393.03);
+    expect(o.invoiceNumber).toBe('ksbz8271310');
+    expect(o.orderDate).toBe('2026-12-13');
+    expect(o.customerName).toBe('Afraz');
+    expect(o.shippingState).toBe('Chandigarh');
+    expect(o.shippingStateCode).toBe('04');
+    expect(o.shippingPincode).toBe('160101');
+    expect(o.courier).toBe('Delhivery');
+    expect(o.awb).toBe('1490844739752863');
+    expect(o.paymentMode).toBe('PREPAID');
   });
 
-  it('splits 4-in-1 multi-label page and deduplicates same order across label + invoice pages', () => {
+  it('splits 4-in-1 multi-label page and merges invoice page for same order', () => {
     const multiLabelPage = `
       Customer Address
       Amit Patel
@@ -63,7 +111,7 @@ describe('Daily Shipping Label PDF Text Parser', () => {
       TAX INVOICE
       Sub Order No: 111222333444_1
       Invoice Date: 12.12.2026
-      Grand Total Rs. 599.00
+      Total Rs. 599.00
     `;
 
     const parsed = parseLabelPages([multiLabelPage, invoiceContinuationPage], {
@@ -84,13 +132,17 @@ describe('Daily Shipping Label PDF Text Parser', () => {
 
   it('supports Flipkart OD order IDs and Amazon 3-part order IDs', () => {
     const fkPage = `
-      Ship To: Rahul Nair, Bengaluru, Karnataka - 560001
-      Ekart Logistics
+      Ship To
+      Rahul Nair
+      Bengaluru, Karnataka - 560001
+      Ekart
       OD4321987654321000
       SKU: BOTTLE-SLV-1L Qty: 1
     `;
     const amzPage = `
-      Ship To: Karan Singh, New Delhi - 110001
+      Ship To
+      Karan Singh
+      New Delhi - 110001
       Order ID: 402-1234567-7654321
       SKU: CASE-NVY-01 Qty: 2
     `;

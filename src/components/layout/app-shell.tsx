@@ -21,6 +21,7 @@ import {
   X,
   Store,
   FileUp,
+  BellRing,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { signOutAction } from '@/lib/actions/auth';
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
   { href: '/purchases', label: 'Purchases', icon: ShoppingBag },
   { href: '/orders', label: 'Orders', icon: ShoppingCart },
   { href: '/orders/import-labels', label: 'Upload Labels PDF', icon: FileUp },
+  { href: '/delivery-check', label: 'Delivery Check (4d)', icon: BellRing },
   { href: '/returns', label: 'Returns & RTO', icon: RotateCcw },
   { href: '/claims', label: 'Claims', icon: ShieldAlert },
   { href: '/settlements', label: 'Settlements', icon: Landmark },
