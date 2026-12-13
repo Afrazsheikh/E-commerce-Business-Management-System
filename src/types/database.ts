@@ -134,6 +134,7 @@ export interface Product {
   hsn_code: string;
   gst_rate: number;
   purchase_cost: number;
+  default_packaging_cost?: number;
   selling_price: number;
   opening_stock: number;
   minimum_stock_alert: number;

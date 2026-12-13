@@ -31,6 +31,9 @@ export function ProductForm({ mode, initial }: ProductFormProps) {
   const [hsnCode, setHsnCode] = useState(initial?.hsn_code ?? '');
   const [gstRate, setGstRate] = useState(String(initial?.gst_rate ?? 18));
   const [purchaseCost, setPurchaseCost] = useState(String(initial?.purchase_cost ?? 0));
+  const [packagingCost, setPackagingCost] = useState(
+    String(initial?.default_packaging_cost ?? 0)
+  );
   const [sellingPrice, setSellingPrice] = useState(String(initial?.selling_price ?? 0));
   const [openingStock, setOpeningStock] = useState(String(initial?.opening_stock ?? 0));
   const [minAlert, setMinAlert] = useState(String(initial?.minimum_stock_alert ?? 5));
@@ -54,6 +57,7 @@ export function ProductForm({ mode, initial }: ProductFormProps) {
       hsn_code: hsnCode,
       gst_rate: Number(gstRate),
       purchase_cost: Number(purchaseCost),
+      default_packaging_cost: Number(packagingCost),
       selling_price: Number(sellingPrice),
       opening_stock: Number(openingStock),
       minimum_stock_alert: Number(minAlert),
@@ -199,6 +203,18 @@ export function ProductForm({ mode, initial }: ProductFormProps) {
                 Updating purchase cost only affects future orders; past order snapshots stay locked.
               </p>
             )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="default_packaging_cost">Default Packaging Cost / Unit (₹)</Label>
+            <Input
+              id="default_packaging_cost"
+              type="number"
+              step="0.01"
+              min="0"
+              value={packagingCost}
+              onChange={(e) => setPackagingCost(e.target.value)}
+            />
           </div>
 
           <div className="space-y-1.5">

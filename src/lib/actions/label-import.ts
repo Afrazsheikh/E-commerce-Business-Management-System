@@ -34,10 +34,20 @@ export async function findExistingMarketplaceOrderIdsAction(
   };
 }
 
+const newProductDraftSchema = z.object({
+  sku: z.string().min(1).transform((s) => s.trim().toUpperCase()),
+  product_name: z.string().min(1).trim(),
+  purchase_cost: z.coerce.number().min(0),
+  packaging_cost: z.coerce.number().min(0).default(0),
+  selling_price: z.coerce.number().min(0).default(0),
+  gst_rate: z.coerce.number().min(0).max(100).default(5),
+});
+
 const bulkRowSchema = z.object({
   marketplace_order_id: z.string().min(2).trim(),
   order_date: z.string().min(1),
-  product_id: z.string().min(1),
+  product_id: z.string().optional().default(''),
+  new_sku_key: z.string().optional().default(''),
   quantity: z.coerce.number().int().positive(),
   selling_price: z.coerce.number().min(0),
   customer_name: z.string().optional().default(''),
@@ -53,6 +63,7 @@ const bulkImportSchema = z.object({
   marketplace_id: z.string().min(1),
   warehouse_id: z.string().min(1),
   initial_status: z.enum(['new', 'confirmed', 'packed', 'shipped', 'delivered']).default('packed'),
+  new_products: z.array(newProductDraftSchema).optional().default([]),
   rows: z.array(bulkRowSchema).min(1, 'Select at least one new order to import'),
 });
 
@@ -66,19 +77,84 @@ export async function bulkImportLabelOrdersAction(input: z.infer<typeof bulkImpo
   }
 
   const data = parsed.data;
+  const now = new Date().toISOString();
+
+  // 1. Auto-create any NEW SKUs that were not already in products
+  const autoCreatedBySku = new Map<string, Product>();
+  let createdProductsCount = 0;
+
+  if (data.new_products.length > 0) {
+    const existingBySku = await db
+      .collection<Product>('products')
+      .find({
+        owner_id: user.id,
+        sku: { $in: data.new_products.map((np) => np.sku) },
+      })
+      .toArray();
+
+    for (const ep of existingBySku) {
+      autoCreatedBySku.set(ep.sku.toUpperCase(), ep);
+    }
+
+    for (const np of data.new_products) {
+      const skuKey = np.sku.toUpperCase();
+      if (autoCreatedBySku.has(skuKey)) {
+        // Product already exists — skip creating!
+        continue;
+      }
+
+      const newProd: Product = {
+        id: crypto.randomUUID(),
+        owner_id: user.id,
+        product_name: np.product_name,
+        product_group: np.product_name,
+        variant_label: '',
+        sku: skuKey,
+        category: 'General',
+        description: 'Auto-created from shipping label PDF import',
+        hsn_code: '',
+        gst_rate: np.gst_rate,
+        purchase_cost: round2(np.purchase_cost),
+        default_packaging_cost: round2(np.packaging_cost),
+        selling_price: round2(np.selling_price),
+        opening_stock: 0,
+        minimum_stock_alert: 5,
+        status: 'active',
+        created_at: now,
+        updated_at: now,
+      };
+
+      try {
+        await db.collection('products').insertOne(newProd);
+        autoCreatedBySku.set(skuKey, newProd);
+        createdProductsCount += 1;
+      } catch {
+        const fallback = await db
+          .collection<Product>('products')
+          .findOne({ owner_id: user.id, sku: skuKey });
+        if (fallback) autoCreatedBySku.set(skuKey, fallback);
+      }
+    }
+  }
+
+  const requestedProductIds = Array.from(
+    new Set(data.rows.map((r) => r.product_id).filter(Boolean))
+  );
 
   const [marketplace, profile, products, existingOrders] = await Promise.all([
     db
       .collection<Marketplace>('marketplaces')
       .findOne({ id: data.marketplace_id, owner_id: user.id }),
     db.collection<BusinessProfile>('profiles').findOne({ id: user.id }),
-    db
-      .collection<Product>('products')
-      .find({
-        owner_id: user.id,
-        id: { $in: Array.from(new Set(data.rows.map((r) => r.product_id))) },
-      })
-      .toArray(),
+    requestedProductIds.length > 0
+      ? db
+          .collection<Product>('products')
+          .find({
+            owner_id: user.id,
+            id: { $in: requestedProductIds },
+          })
+          .toArray()
+      : Promise.resolve([] as Product[]),
     db
       .collection<Order>('orders')
       .find(
@@ -114,11 +190,17 @@ export async function bulkImportLabelOrdersAction(input: z.infer<typeof bulkImpo
     }
     seenBatch.add(key);
 
-    const prod = productMap.get(row.product_id);
+    const prod = row.product_id
+      ? productMap.get(row.product_id)
+      : autoCreatedBySku.get((row.new_sku_key || '').trim().toUpperCase());
     if (!prod) {
       errors.push(`Order ${row.marketplace_order_id}: SKU not found`);
       continue;
     }
+
+    const packagingDirectCost = round2(
+      Number(prod.default_packaging_cost || 0) * row.quantity
+    );
 
     const isInterstate = Boolean(
       row.shipping_state_code && row.shipping_state_code !== sellerStateCode
@@ -217,7 +299,7 @@ export async function bulkImportLabelOrdersAction(input: z.infer<typeof bulkImpo
       other_marketplace_fees: otherMpFees,
       gst_on_marketplace_fees: feeGst,
       marketplace_fee_itc_eligible: false,
-      other_direct_costs: 0,
+      other_direct_costs: packagingDirectCost,
       settlement_amount: round2(grossLine - totalFees),
       created_at: now,
     });
@@ -238,12 +320,14 @@ export async function bulkImportLabelOrdersAction(input: z.infer<typeof bulkImpo
   }
 
   revalidatePath('/orders');
+  revalidatePath('/products');
   revalidatePath('/inventory');
   revalidatePath('/dashboard');
 
   return {
     success: true,
     importedCount,
+    createdProductsCount,
     skippedDuplicateCount,
     errors,
   };
