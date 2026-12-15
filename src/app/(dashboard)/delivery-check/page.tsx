@@ -25,12 +25,12 @@ export default async function DeliveryCheckPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Delivery Reminder Stack (Location-wise)
+      <div className="space-y-1">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+          Delivery Reminder Stack
         </h1>
-        <p className="text-sm text-slate-500">
-          Orders 4+ days old appear at the top grouped by delivery location. Confirm whether each order was delivered, still in transit, RTO, or customer returned.
+        <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+          Orders 4+ days old are stacked at the top by city &amp; pincode. Verify each shipment status with one tap.
         </p>
       </div>
 
