@@ -87,6 +87,7 @@ export interface BusinessProfile {
   default_currency: string;
   allow_negative_stock: boolean;
   enable_stock_reservation: boolean;
+  delhivery_api_token?: string;
   created_at?: string;
   updated_at?: string;
 }

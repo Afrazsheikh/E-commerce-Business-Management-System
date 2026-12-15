@@ -6,6 +6,7 @@ import { findAllClean, findOneClean } from '@/lib/mongodb/client';
 import { ORDER_STATUS_LABELS, RETURN_TYPE_LABELS } from '@/lib/accounting/constants';
 import { formatDateIN, formatINR } from '@/lib/accounting/format';
 import { OrderDetailActions } from '@/components/orders/order-detail-actions';
+import { TrackAwbButton } from '@/components/orders/delhivery-tracker';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -91,10 +92,15 @@ export default async function OrderDetailPage({
           <div>
             <p className="text-xs font-semibold uppercase text-slate-400">Courier / AWB / Invoice</p>
             <p className="font-medium text-slate-900 mt-0.5">{ord.courier || '—'}</p>
-            <p className="font-mono text-xs text-slate-500">
-              {ord.awb || ord.customer_reference || 'No AWB'}
-              {ord.invoice_number ? ` · Inv: ${ord.invoice_number}` : ''}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+              <p className="font-mono text-xs text-slate-500">
+                {ord.awb || ord.customer_reference || 'No AWB'}
+                {ord.invoice_number ? ` · Inv: ${ord.invoice_number}` : ''}
+              </p>
+              {(ord.awb || ord.customer_reference) && (
+                <TrackAwbButton awb={ord.awb || ord.customer_reference || ''} />
+              )}
+            </div>
           </div>
         </CardContent>
       </Card>

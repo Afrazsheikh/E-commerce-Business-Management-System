@@ -39,6 +39,10 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  DelhiveryQuickLookupCard,
+  TrackAwbButton,
+} from '@/components/orders/delhivery-tracker';
 
 interface DeliveryCheckClientProps {
   orders: Order[];
@@ -281,6 +285,9 @@ export function DeliveryCheckClient({
         <KpiCard title="In Transit (Snoozed)" value={String(counts.snoozed)} tone="sales" />
         <KpiCard title="Total Pending Orders" value={String(counts.all)} />
       </div>
+
+      {/* Quick Delhivery AWB Tracker */}
+      <DelhiveryQuickLookupCard />
 
       {/* Filter & Navigation Bar */}
       <div className="space-y-3">
@@ -526,14 +533,17 @@ export function DeliveryCheckClient({
                                   </div>
                                 </div>
                                 {order.awb && (
-                                  <button
-                                    type="button"
-                                    onClick={() => copyText(order.awb || '', 'AWB')}
-                                    className="text-slate-400 hover:text-slate-700 shrink-0 mt-0.5 cursor-pointer"
-                                    aria-label="Copy AWB"
-                                  >
-                                    <Copy className="h-3 w-3" />
-                                  </button>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <TrackAwbButton awb={order.awb} />
+                                    <button
+                                      type="button"
+                                      onClick={() => copyText(order.awb || '', 'AWB')}
+                                      className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                                      aria-label="Copy AWB"
+                                    >
+                                      <Copy className="h-3 w-3" />
+                                    </button>
+                                  </div>
                                 )}
                               </div>
                             </div>

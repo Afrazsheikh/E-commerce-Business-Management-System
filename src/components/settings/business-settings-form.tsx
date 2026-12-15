@@ -57,6 +57,7 @@ export function BusinessSettingsForm({ initial }: { initial: BusinessProfile }) 
       financial_year_start_month: Number(form.financial_year_start_month),
       allow_negative_stock: Boolean(form.allow_negative_stock),
       enable_stock_reservation: Boolean(form.enable_stock_reservation),
+      delhivery_api_token: form.delhivery_api_token || '',
     });
     setSaving(false);
 
@@ -221,6 +222,25 @@ export function BusinessSettingsForm({ initial }: { initial: BusinessProfile }) 
               onCheckedChange={(checked) => setForm({ ...form, allow_negative_stock: checked })}
             />
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Courier Live Tracking (Delhivery API — Optional)</CardTitle>
+          <CardDescription>
+            Paste your Delhivery One API Token to fetch live AWB scan timelines inside the dashboard. Note: For Meesho-booked Delhivery AWBs without your own client token, you can still track any AWB via the built-in 1-click Delhivery.com tracker.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <Label htmlFor="delhivery_api_token">Delhivery API Token</Label>
+          <Input
+            id="delhivery_api_token"
+            type="password"
+            placeholder="Paste token from Delhivery One → Settings → API Setup"
+            value={form.delhivery_api_token || ''}
+            onChange={(e) => setForm({ ...form, delhivery_api_token: e.target.value })}
+          />
         </CardContent>
       </Card>
 
