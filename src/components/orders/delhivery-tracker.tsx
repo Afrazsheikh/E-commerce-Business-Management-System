@@ -294,19 +294,39 @@ export function DelhiveryQuickLookupCard() {
  */
 export function TrackAwbButton({ awb }: { awb: string }) {
   const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<DelhiveryTrackActionResult | null>(null);
   if (!awb.trim()) return null;
+
+  async function handleOpenAndTrack() {
+    setLoading(true);
+    const res = await trackDelhiveryAwbAction(awb);
+    setResult(res);
+    setLoading(false);
+    setOpen(true);
+  }
 
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+        disabled={loading}
+        onClick={handleOpenAndTrack}
+        className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60 cursor-pointer"
       >
-        <Truck className="h-3 w-3" />
+        {loading ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <Truck className="h-3 w-3" />
+        )}
         Track
       </button>
-      <DelhiveryTrackModal awb={awb} open={open} onOpenChange={setOpen} />
+      <DelhiveryTrackModal
+        awb={awb}
+        open={open}
+        onOpenChange={setOpen}
+        initialResult={result}
+      />
     </>
   );
 }

@@ -95,6 +95,12 @@ export function parseDelhiveryApiResponse(
     return { error: 'Empty response received from Delhivery API.' };
   }
   if (raw.Error) {
+    if (/no such waybill|not found/i.test(raw.Error)) {
+      return {
+        error:
+          'Delhivery API returned "No such waybill" for your account token. If this AWB was booked via Meesho/Flipkart rather than your own Delhivery One account, tap "Track on Delhivery.com" above to see live status.',
+      };
+    }
     return { error: raw.Error };
   }
 
