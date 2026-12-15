@@ -7,11 +7,12 @@ import { ORDER_STATUS_LABELS, RETURN_TYPE_LABELS } from '@/lib/accounting/consta
 import { formatDateIN, formatINR } from '@/lib/accounting/format';
 import { OrderDetailActions } from '@/components/orders/order-detail-actions';
 import { TrackAwbButton } from '@/components/orders/delhivery-tracker';
+import { LiveParcelTimelineCard } from '@/components/orders/parcel-tracking-inline';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import type { Order, OrderItem, ReturnRecord } from '@/types/database';
+import type { BusinessProfile, Order, OrderItem, ReturnRecord } from '@/types/database';
 
 export default async function OrderDetailPage({
   params,
@@ -22,13 +23,21 @@ export default async function OrderDetailPage({
   const { db, user } = await requireAuthenticatedUser();
   if (!user) redirect('/login');
 
-  const [ord, orderItems, returns] = await Promise.all([
+  const [ord, orderItems, returns, profile] = await Promise.all([
     findOneClean<Order>(db, 'orders', { id, owner_id: user.id }),
     findAllClean<OrderItem>(db, 'order_items', { order_id: id, owner_id: user.id }),
     findAllClean<ReturnRecord>(db, 'returns', { order_id: id, owner_id: user.id }),
+    findOneClean<BusinessProfile>(db, 'profiles', { id: user.id }),
   ]);
 
   if (!ord) notFound();
+
+  const hasTrackingApi = Boolean(
+    profile?.ship24_api_key?.trim() ||
+      profile?.delhivery_api_token?.trim() ||
+      process.env.SHIP24_API_KEY?.trim() ||
+      process.env.DELHIVERY_API_TOKEN?.trim()
+  );
 
   return (
     <div className="space-y-6">
@@ -107,6 +116,8 @@ export default async function OrderDetailPage({
           </div>
         </CardContent>
       </Card>
+
+      <LiveParcelTimelineCard order={ord} hasTrackingApi={hasTrackingApi} />
 
       <Card>
         <CardHeader>

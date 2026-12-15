@@ -43,17 +43,23 @@ import {
   DelhiveryQuickLookupCard,
   TrackAwbButton,
 } from '@/components/orders/delhivery-tracker';
+import {
+  AutoBackgroundTrackingRunner,
+  ParcelTrackingStrip,
+} from '@/components/orders/parcel-tracking-inline';
 
 interface DeliveryCheckClientProps {
   orders: Order[];
   orderItems: OrderItem[];
   marketplaces: Marketplace[];
+  hasTrackingApi?: boolean;
 }
 
 export function DeliveryCheckClient({
   orders,
   orderItems,
   marketplaces,
+  hasTrackingApi = false,
 }: DeliveryCheckClientProps) {
   const router = useRouter();
   const [tab, setTab] = useState<'due' | 'all' | 'snoozed'>('due');
@@ -252,6 +258,7 @@ export function DeliveryCheckClient({
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      <AutoBackgroundTrackingRunner enabled={hasTrackingApi} />
       {/* Mobile Compact Summary Strip */}
       <div className="grid grid-cols-3 divide-x divide-slate-200/80 rounded-2xl border border-slate-200/90 bg-white shadow-xs sm:hidden">
         <div className="p-3 text-center">
@@ -548,18 +555,8 @@ export function DeliveryCheckClient({
                               </div>
                             </div>
 
-                            {order.live_tracking_status && (
-                              <div className="rounded-lg border border-indigo-200/80 bg-indigo-50/70 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
-                                <span className="font-semibold text-indigo-900">
-                                  Live Status: {order.live_tracking_status}
-                                </span>
-                                {order.live_tracking_location && (
-                                  <span className="text-indigo-700">
-                                    {order.live_tracking_location}
-                                  </span>
-                                )}
-                              </div>
-                            )}
+                            {/* Inline Live Parcel Progress & Scan Details (no clicks needed) */}
+                            <ParcelTrackingStrip order={order} />
 
                             {order.shipping_address && (
                               <div className="flex items-start gap-2 rounded-lg border border-slate-100 bg-slate-50/40 px-2.5 py-2 text-xs">

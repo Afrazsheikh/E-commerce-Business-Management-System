@@ -71,6 +71,7 @@ export async function POST(request: NextRequest) {
             live_tracking_milestone: summary.category,
             live_tracking_location: summary.statusLocation || '',
             live_tracking_courier: ord.courier || 'Ship24 Webhook',
+            live_tracking_scans: summary.scans.slice(0, 6),
             live_tracking_updated_at: now,
             updated_at: now,
           },

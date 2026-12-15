@@ -120,6 +120,7 @@ export async function trackDelhiveryAwbAction(
               live_tracking_milestone: parsed.data.category,
               live_tracking_location: parsed.data.statusLocation || '',
               live_tracking_courier: 'Delhivery',
+              live_tracking_scans: parsed.data.scans.slice(0, 6),
               live_tracking_updated_at: new Date().toISOString(),
             },
           }
@@ -145,6 +146,7 @@ export async function trackDelhiveryAwbAction(
               live_tracking_milestone: s24.data.category,
               live_tracking_location: s24.data.statusLocation || '',
               live_tracking_courier: courierHint || 'Ship24',
+              live_tracking_scans: s24.data.scans.slice(0, 6),
               live_tracking_updated_at: new Date().toISOString(),
             },
           }
@@ -170,7 +172,10 @@ export async function trackDelhiveryAwbAction(
  * Syncs open orders that have an AWB number directly from Delhivery / Ship24 API,
  * saving live checkpoint status onto each order and auto-marking Confirmed Delivered orders.
  */
-export async function syncOpenOrdersTrackingAction(): Promise<{
+export async function syncOpenOrdersTrackingAction(options?: {
+  onlyStaleMinutes?: number;
+  limit?: number;
+}): Promise<{
   syncedCount: number;
   autoDeliveredCount: number;
   skippedCount: number;
@@ -203,16 +208,27 @@ export async function syncOpenOrdersTrackingAction(): Promise<{
     };
   }
 
+  const filter: Record<string, unknown> = {
+    owner_id: user.id,
+    is_deleted: { $ne: true },
+    order_status: { $in: ['new', 'confirmed', 'packed', 'shipped'] },
+    awb: { $exists: true, $nin: ['', null] as unknown as string[] },
+  };
+
+  if (options?.onlyStaleMinutes && options.onlyStaleMinutes > 0) {
+    const cutoffIso = new Date(Date.now() - options.onlyStaleMinutes * 60_000).toISOString();
+    filter.$or = [
+      { live_tracking_updated_at: { $exists: false } },
+      { live_tracking_updated_at: null },
+      { live_tracking_updated_at: { $lt: cutoffIso } },
+    ];
+  }
+
   const openOrders = await db
     .collection<Order>('orders')
-    .find({
-      owner_id: user.id,
-      is_deleted: { $ne: true },
-      order_status: { $in: ['new', 'confirmed', 'packed', 'shipped'] },
-      awb: { $exists: true, $nin: ['', null] as unknown as string[] },
-    })
+    .find(filter)
     .sort({ order_date: 1 })
-    .limit(20)
+    .limit(options?.limit ?? 20)
     .toArray();
 
   if (openOrders.length === 0) {
@@ -220,7 +236,6 @@ export async function syncOpenOrdersTrackingAction(): Promise<{
       syncedCount: 0,
       autoDeliveredCount: 0,
       skippedCount: 0,
-      error: 'No open orders with an AWB number found to sync.',
     };
   }
 
@@ -267,6 +282,7 @@ export async function syncOpenOrdersTrackingAction(): Promise<{
           live_tracking_milestone: summary.category,
           live_tracking_location: summary.statusLocation || '',
           live_tracking_courier: ord.courier || 'Auto-Sync',
+          live_tracking_scans: summary.scans.slice(0, 6),
           live_tracking_updated_at: now,
           updated_at: now,
         },

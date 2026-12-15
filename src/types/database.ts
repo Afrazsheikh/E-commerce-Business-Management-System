@@ -254,6 +254,12 @@ export interface Order {
   live_tracking_location?: string;
   live_tracking_courier?: string;
   live_tracking_updated_at?: string;
+  live_tracking_scans?: Array<{
+    status: string;
+    detail: string;
+    location: string;
+    time: string;
+  }>;
   is_interstate: boolean;
   warehouse_id: string;
   settlement_status: 'unsettled' | 'partially_settled' | 'settled';

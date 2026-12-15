@@ -241,6 +241,12 @@ export function OrdersClient({ orders, orderItems, marketplaces }: OrdersClientP
                   {ORDER_STATUS_LABELS[ord.order_status] || ord.order_status}
                 </Badge>
               </div>
+              {ord.live_tracking_status && (
+                <p className="text-[11px] font-medium text-indigo-700 bg-indigo-50 rounded px-2 py-1">
+                  {ord.live_tracking_status}
+                  {ord.live_tracking_location ? ` · ${ord.live_tracking_location}` : ''}
+                </p>
+              )}
               <div className="text-xs font-mono text-slate-600">
                 {items.map((i) => `${i.sku} × ${i.quantity}`).join(', ')}
               </div>
@@ -342,6 +348,11 @@ export function OrdersClient({ orders, orderItems, marketplaces }: OrdersClientP
                     <Badge variant={getStatusVariant(ord.order_status)}>
                       {ORDER_STATUS_LABELS[ord.order_status] || ord.order_status}
                     </Badge>
+                    {ord.live_tracking_status && (
+                      <p className="text-[11px] text-indigo-700 mt-0.5 max-w-[160px] truncate">
+                        {ord.live_tracking_status}
+                      </p>
+                    )}
                   </TableCell>
                   <TableCell className="text-right space-x-1">
                     <Button asChild variant="ghost" size="sm">

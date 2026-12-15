@@ -2,16 +2,16 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 import { requireAuthenticatedUser } from '@/lib/auth/session';
-import { findAllClean } from '@/lib/mongodb/client';
+import { findAllClean, findOneClean } from '@/lib/mongodb/client';
 import { DeliveryCheckClient } from '@/components/orders/delivery-check-client';
 import { Button } from '@/components/ui/button';
-import type { Marketplace, Order, OrderItem } from '@/types/database';
+import type { BusinessProfile, Marketplace, Order, OrderItem } from '@/types/database';
 
 export default async function DeliveryCheckPage() {
   const { db, user } = await requireAuthenticatedUser();
   if (!user) redirect('/login');
 
-  const [orders, orderItems, marketplaces] = await Promise.all([
+  const [orders, orderItems, marketplaces, profile] = await Promise.all([
     findAllClean<Order>(
       db,
       'orders',
@@ -24,7 +24,15 @@ export default async function DeliveryCheckPage() {
     ),
     findAllClean<OrderItem>(db, 'order_items', { owner_id: user.id }),
     findAllClean<Marketplace>(db, 'marketplaces', { owner_id: user.id }),
+    findOneClean<BusinessProfile>(db, 'profiles', { id: user.id }),
   ]);
+
+  const hasTrackingApi = Boolean(
+    profile?.ship24_api_key?.trim() ||
+      profile?.delhivery_api_token?.trim() ||
+      process.env.SHIP24_API_KEY?.trim() ||
+      process.env.DELHIVERY_API_TOKEN?.trim()
+  );
 
   return (
     <div className="space-y-6">
@@ -49,6 +57,7 @@ export default async function DeliveryCheckPage() {
         orders={orders}
         orderItems={orderItems}
         marketplaces={marketplaces}
+        hasTrackingApi={hasTrackingApi}
       />
     </div>
   );
