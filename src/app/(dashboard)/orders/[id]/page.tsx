@@ -98,7 +98,10 @@ export default async function OrderDetailPage({
                 {ord.invoice_number ? ` · Inv: ${ord.invoice_number}` : ''}
               </p>
               {(ord.awb || ord.customer_reference) && (
-                <TrackAwbButton awb={ord.awb || ord.customer_reference || ''} />
+                <TrackAwbButton
+                  awb={ord.awb || ord.customer_reference || ''}
+                  courier={ord.courier}
+                />
               )}
             </div>
           </div>

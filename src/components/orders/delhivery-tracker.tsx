@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import {
   Truck,
   ExternalLink,
@@ -11,8 +13,10 @@ import {
   Settings,
   CheckCircle2,
   AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import {
+  syncOpenOrdersTrackingAction,
   trackDelhiveryAwbAction,
   type DelhiveryTrackActionResult,
 } from '@/lib/actions/delhivery';
@@ -213,11 +217,29 @@ export function DelhiveryTrackModal({
  * Compact AWB lookup card to track any Delhivery AWB immediately.
  */
 export function DelhiveryQuickLookupCard() {
+  const router = useRouter();
   const [awbInput, setAwbInput] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [activeAwb, setActiveAwb] = useState<string | null>(null);
   const [initialResult, setInitialResult] = useState<DelhiveryTrackActionResult | null>(null);
   const [checking, setChecking] = useState(false);
+  const [syncingAll, setSyncingAll] = useState(false);
+
+  async function handleSyncAll() {
+    setSyncingAll(true);
+    const res = await syncOpenOrdersTrackingAction();
+    setSyncingAll(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(
+      `Synced ${res.syncedCount} AWB(s)${
+        res.autoDeliveredCount > 0 ? ` · Auto-marked ${res.autoDeliveredCount} Delivered` : ''
+      }`
+    );
+    router.refresh();
+  }
 
   async function handleTrackSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -245,20 +267,20 @@ export function DelhiveryQuickLookupCard() {
               </div>
               <div>
                 <p className="text-xs font-bold text-slate-900 leading-tight">
-                  Delhivery AWB Tracker
+                  Live Courier Tracker &amp; Auto-Sync
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  Paste any AWB number to track live
+                  Paste AWB or auto-sync open orders via API
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-1 gap-2">
+            <div className="flex flex-1 flex-wrap sm:flex-nowrap gap-2">
               <Input
                 value={awbInput}
                 onChange={(e) => setAwbInput(e.target.value)}
-                placeholder="Enter Delhivery AWB (e.g. 1490844739752863)"
-                className="bg-white font-mono text-xs sm:text-sm"
+                placeholder="Enter AWB (e.g. 1490844739752863)"
+                className="bg-white font-mono text-xs sm:text-sm min-w-[160px]"
               />
               <Button
                 type="submit"
@@ -273,6 +295,21 @@ export function DelhiveryQuickLookupCard() {
                   <Search className="h-3.5 w-3.5" />
                 )}
                 Track AWB
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={syncingAll}
+                onClick={handleSyncAll}
+                className="shrink-0 h-9 bg-white"
+              >
+                {syncingAll ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5 text-indigo-600" />
+                )}
+                Auto-Sync Open AWBs
               </Button>
             </div>
           </form>
@@ -292,7 +329,7 @@ export function DelhiveryQuickLookupCard() {
 /**
  * Reusable inline button for tracking a specific order's AWB number.
  */
-export function TrackAwbButton({ awb }: { awb: string }) {
+export function TrackAwbButton({ awb, courier }: { awb: string; courier?: string }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<DelhiveryTrackActionResult | null>(null);
@@ -300,7 +337,7 @@ export function TrackAwbButton({ awb }: { awb: string }) {
 
   async function handleOpenAndTrack() {
     setLoading(true);
-    const res = await trackDelhiveryAwbAction(awb);
+    const res = await trackDelhiveryAwbAction(awb, courier);
     setResult(res);
     setLoading(false);
     setOpen(true);

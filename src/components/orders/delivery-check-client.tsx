@@ -534,7 +534,7 @@ export function DeliveryCheckClient({
                                 </div>
                                 {order.awb && (
                                   <div className="flex items-center gap-1.5 shrink-0">
-                                    <TrackAwbButton awb={order.awb} />
+                                    <TrackAwbButton awb={order.awb} courier={order.courier} />
                                     <button
                                       type="button"
                                       onClick={() => copyText(order.awb || '', 'AWB')}
@@ -547,6 +547,19 @@ export function DeliveryCheckClient({
                                 )}
                               </div>
                             </div>
+
+                            {order.live_tracking_status && (
+                              <div className="rounded-lg border border-indigo-200/80 bg-indigo-50/70 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-semibold text-indigo-900">
+                                  Live Status: {order.live_tracking_status}
+                                </span>
+                                {order.live_tracking_location && (
+                                  <span className="text-indigo-700">
+                                    {order.live_tracking_location}
+                                  </span>
+                                )}
+                              </div>
+                            )}
 
                             {order.shipping_address && (
                               <div className="flex items-start gap-2 rounded-lg border border-slate-100 bg-slate-50/40 px-2.5 py-2 text-xs">

@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { BellRing, FileUp, Plus } from 'lucide-react';
+import { BellRing, FileUp, Plus, RefreshCw } from 'lucide-react';
 import { requireAuthenticatedUser } from '@/lib/auth/session';
 import { findAllClean } from '@/lib/mongodb/client';
 import { Button } from '@/components/ui/button';
@@ -36,6 +36,12 @@ export default async function OrdersPage() {
             <Link href="/delivery-check">
               <BellRing className="h-4 w-4 text-amber-600" />
               Delivery Check
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/orders/sync-status">
+              <RefreshCw className="h-4 w-4 text-emerald-600" />
+              Sync Status CSV
             </Link>
           </Button>
           <Button asChild variant="outline">

@@ -3,6 +3,9 @@ import { SESSION_COOKIE_NAME, verifySessionToken } from '@/lib/auth/session';
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  if (pathname.startsWith('/api/tracking/ship24-webhook')) {
+    return NextResponse.next();
+  }
   const isAuthPage = pathname === '/login';
 
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;

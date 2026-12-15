@@ -88,6 +88,8 @@ export interface BusinessProfile {
   allow_negative_stock: boolean;
   enable_stock_reservation: boolean;
   delhivery_api_token?: string;
+  ship24_api_key?: string;
+  ship24_webhook_secret?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -247,6 +249,11 @@ export interface Order {
   payment_mode?: string;
   last_delivery_check_at?: string | null;
   next_reminder_date?: string | null;
+  live_tracking_status?: string;
+  live_tracking_milestone?: string;
+  live_tracking_location?: string;
+  live_tracking_courier?: string;
+  live_tracking_updated_at?: string;
   is_interstate: boolean;
   warehouse_id: string;
   settlement_status: 'unsettled' | 'partially_settled' | 'settled';

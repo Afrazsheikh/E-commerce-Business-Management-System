@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Save } from 'lucide-react';
+import { Loader2, Save, Copy } from 'lucide-react';
 import { INDIAN_STATES } from '@/lib/accounting/constants';
 import { updateBusinessProfileAction } from '@/lib/actions/settings';
 import { changePasswordAction } from '@/lib/actions/auth';
@@ -58,6 +58,8 @@ export function BusinessSettingsForm({ initial }: { initial: BusinessProfile }) 
       allow_negative_stock: Boolean(form.allow_negative_stock),
       enable_stock_reservation: Boolean(form.enable_stock_reservation),
       delhivery_api_token: form.delhivery_api_token || '',
+      ship24_api_key: form.ship24_api_key || '',
+      ship24_webhook_secret: form.ship24_webhook_secret || '',
     });
     setSaving(false);
 
@@ -233,7 +235,7 @@ export function BusinessSettingsForm({ initial }: { initial: BusinessProfile }) 
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
-          <Label htmlFor="delhivery_api_token">Delhivery API Token</Label>
+          <Label htmlFor="delhivery_api_token">Delhivery One API Token (Own Account Shipments)</Label>
           <Input
             id="delhivery_api_token"
             type="password"
@@ -241,6 +243,83 @@ export function BusinessSettingsForm({ initial }: { initial: BusinessProfile }) 
             value={form.delhivery_api_token || ''}
             onChange={(e) => setForm({ ...form, delhivery_api_token: e.target.value })}
           />
+
+          <div className="border-t border-slate-200 pt-4 mt-4 space-y-3">
+            <div>
+              <Label htmlFor="ship24_api_key">
+                Ship24 Universal API Key (Auto-tracks Meesho, Flipkart &amp; All Couriers)
+              </Label>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Get a free API key at ship24.com (~100 trial shipments, then 10/mo free) to track Meesho/Flipkart AWBs across Delhivery, Xpressbees, Shadowfax &amp; Ekart automatically inside your dashboard.
+              </p>
+              <Input
+                id="ship24_api_key"
+                type="password"
+                className="mt-1.5"
+                placeholder="apik_... from Ship24 Dashboard"
+                value={form.ship24_api_key || ''}
+                onChange={(e) => setForm({ ...form, ship24_api_key: e.target.value })}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="ship24_webhook_secret">Webhook Secret (Auto-Updates)</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="ship24_webhook_secret"
+                    placeholder="e.g. my-secret-2026"
+                    value={form.ship24_webhook_secret || ''}
+                    onChange={(e) =>
+                      setForm({ ...form, ship24_webhook_secret: e.target.value })
+                    }
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        ship24_webhook_secret: crypto.randomUUID().replace(/-/g, '').slice(0, 16),
+                      })
+                    }
+                  >
+                    Generate
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label>Ship24 Webhook URL</Label>
+                <div className="flex gap-2">
+                  <Input
+                    readOnly
+                    className="font-mono text-xs bg-slate-50"
+                    value={
+                      form.ship24_webhook_secret
+                        ? `/api/tracking/ship24-webhook?secret=${form.ship24_webhook_secret}`
+                        : 'Generate & save a Webhook Secret first'
+                    }
+                  />
+                  {form.ship24_webhook_secret && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => {
+                        const url = `${window.location.origin}/api/tracking/ship24-webhook?secret=${form.ship24_webhook_secret}`;
+                        await navigator.clipboard.writeText(url);
+                        toast.success('Full Webhook URL copied');
+                      }}
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
         </CardContent>
       </Card>
 

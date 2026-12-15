@@ -25,6 +25,8 @@ const businessProfileSchema = z.object({
   allow_negative_stock: z.boolean().default(false),
   enable_stock_reservation: z.boolean().default(true),
   delhivery_api_token: z.string().trim().optional().default(''),
+  ship24_api_key: z.string().trim().optional().default(''),
+  ship24_webhook_secret: z.string().trim().optional().default(''),
 });
 
 export async function updateBusinessProfileAction(input: z.infer<typeof businessProfileSchema>) {
@@ -44,6 +46,8 @@ export async function updateBusinessProfileAction(input: z.infer<typeof business
         ...parsed.data,
         gstin: parsed.data.gstin.toUpperCase(),
         delhivery_api_token: parsed.data.delhivery_api_token || '',
+        ship24_api_key: parsed.data.ship24_api_key || '',
+        ship24_webhook_secret: parsed.data.ship24_webhook_secret || '',
         default_currency: 'INR',
         updated_at: now,
       },

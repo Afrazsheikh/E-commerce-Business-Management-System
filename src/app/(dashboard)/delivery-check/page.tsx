@@ -1,7 +1,10 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { RefreshCw } from 'lucide-react';
 import { requireAuthenticatedUser } from '@/lib/auth/session';
 import { findAllClean } from '@/lib/mongodb/client';
 import { DeliveryCheckClient } from '@/components/orders/delivery-check-client';
+import { Button } from '@/components/ui/button';
 import type { Marketplace, Order, OrderItem } from '@/types/database';
 
 export default async function DeliveryCheckPage() {
@@ -25,13 +28,21 @@ export default async function DeliveryCheckPage() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-          Delivery Reminder Stack
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-          Orders 4+ days old are stacked at the top by city &amp; pincode. Verify each shipment status with one tap.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            Delivery Reminder Stack
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+            Orders 4+ days old are stacked at the top by city &amp; pincode. Sync live courier status or confirm directly with one tap.
+          </p>
+        </div>
+        <Button asChild variant="outline" size="sm" className="w-full sm:w-auto shrink-0">
+          <Link href="/orders/sync-status">
+            <RefreshCw className="h-3.5 w-3.5 text-indigo-600" />
+            Sync Status CSV (Free)
+          </Link>
+        </Button>
       </div>
 
       <DeliveryCheckClient
